@@ -1,5 +1,6 @@
 // Regenerates every Telemic icon asset from the master, brand/telemic.svg.
 // Run from anywhere: swift brand/make-assets.swift   (needs macOS 14+ to read SVG; no other deps)
+// The menu bar question mark uses Inter Bold from brand/fonts (SIL Open Font License).
 //
 // Writes:
 //   macos/App/Resources/AppIcon.icns                 app icon, all sizes
@@ -252,8 +253,10 @@ menuIcon("receive-on") { _, r in inWaves.draw(in: r); inMic.draw(in: r) }
 menuIcon("receive-idle") { _, r in inWaves.draw(in: r, from: .zero, operation: .sourceOver, fraction: 0.35); inMic.draw(in: r) }
 menuIcon("receive-ask") { ctx, r in
     inMic.draw(in: r)
-    // A bold question mark where the incoming waves would be.
-    let font = NSFont.systemFont(ofSize: r.height * 0.78, weight: .heavy)
+    // A question mark where the incoming waves would be.
+    // Inter Bold, bundled in brand/fonts (SIL OFL) so the output doesn't depend on installed fonts.
+    let inter = CTFontManagerCreateFontDescriptorsFromURL(path("brand/fonts/Inter-Bold.ttf") as CFURL) as! [CTFontDescriptor]
+    let font = CTFontCreateWithFontDescriptor(inter[0], r.height * 0.82, nil) as NSFont
     let q = NSAttributedString(string: "?", attributes: [.font: font, .foregroundColor: NSColor.black])
     // Center the glyph's ink (not its line box) in the free space, vertically in the canvas.
     let ink = CTLineGetImageBounds(CTLineCreateWithAttributedString(q), ctx)
