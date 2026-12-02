@@ -536,7 +536,7 @@ struct VolumeControl: View {
     var body: some View {
         HStack(spacing: 4) {
             Button {
-                // Animated, so the slider's knob slides to 0 (or back) as the icon swaps.
+                // Animated: the icon swaps and the slider's knob slides to 0 (or back).
                 withAnimation(PanelAnimation.curve) { model.setMuted(peer.id, !peer.muted) }
             } label: {
                 SwapSymbol(peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
@@ -546,42 +546,20 @@ struct VolumeControl: View {
             }
             .buttonStyle(.plain)
             .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
-            VolumeSlider(value: dragging ?? (peer.muted ? 0 : Double(peer.gain))) { v in
-                dragging = v
-                if peer.muted { model.setMuted(peer.id, false) }
-                model.setGain(peer.id, Float(v))
-            } onEditingChanged: { editing in
-                if !editing { dragging = nil }
-            }
+            Slider(value: Binding(get: { dragging ?? (peer.muted ? 0 : Double(peer.gain)) },
+                                  set: { v in
+                                      dragging = v
+                                      if peer.muted { model.setMuted(peer.id, false) }
+                                      model.setGain(peer.id, Float(v))
+                                  }),
+                   in: 0...2,
+                   onEditingChanged: { editing in if !editing { dragging = nil } })
                 .controlSize(.mini)
                 .frame(width: 64)
                 .opacity(showSlider ? (peer.muted ? 0.5 : 1) : 0)
                 .allowsHitTesting(showSlider)
                 .help(L("音量", "Volume"))
         }
-    }
-}
-
-/// The volume slider, 0–2× (1 = as sent). Its value is animatable: when a change comes in an
-/// animation (muting, unmuting) the knob slides there; while dragging it follows the pointer.
-struct VolumeSlider: View, Animatable {
-    var value: Double
-    let onChange: (Double) -> Void
-    let onEditingChanged: (Bool) -> Void
-
-    init(value: Double, onChange: @escaping (Double) -> Void, onEditingChanged: @escaping (Bool) -> Void) {
-        self.value = value
-        self.onChange = onChange
-        self.onEditingChanged = onEditingChanged
-    }
-
-    var animatableData: Double {
-        get { value }
-        set { value = newValue }
-    }
-
-    var body: some View {
-        Slider(value: Binding(get: { value }, set: onChange), in: 0...2, onEditingChanged: onEditingChanged)
     }
 }
 
