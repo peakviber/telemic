@@ -213,7 +213,7 @@ final class ReceiverEngine {
         q.async { [self] in
             body()
             actions += 1
-            publish()
+            publish(meters: false)
         }
     }
 
@@ -521,7 +521,9 @@ final class ReceiverEngine {
     }
     static let failOverAfter: TimeInterval = 5
 
-    private func publish() {
+    /// `meters: false` (right after a user action) sends only the structural snapshot, so the
+    /// level peaks keep their usual 100 ms window.
+    private func publish(meters: Bool = true) {
         failOver()
         // Drop senders that have been gone for a minute and were never approved.
         peers = peers.filter { approval(of: $0.value) != nil || Date().timeIntervalSince($0.value.lastSeen) < 60 }
@@ -543,20 +545,24 @@ final class ReceiverEngine {
             }
             .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
 
-        var live = Live()
-        for p in peers.values {
-            live.levels[p.id] = Audio.meter(p.peak)
-            if isAudible(p), isOnline(p), !p.playout.prebuffering { live.bufferMs[p.id] = p.playout.count / 48 }
-            if let l = lossStats(p) { live.loss[p.id] = Loss(network: l.0, residual: l.1) }
-            p.peak = 0
+        var live: Live?
+        if meters {
+            var l = Live()
+            for p in peers.values {
+                l.levels[p.id] = Audio.meter(p.peak)
+                if isAudible(p), isOnline(p), !p.playout.prebuffering { l.bufferMs[p.id] = p.playout.count / 48 }
+                if let stats = lossStats(p) { l.loss[p.id] = Loss(network: stats.0, residual: stats.1) }
+                p.peak = 0
+            }
+            l.receiving = peers.values.contains { isAudible($0) && Date().timeIntervalSince($0.lastAudio) < 0.5 }
+            live = l
         }
-        live.receiving = peers.values.contains { isAudible($0) && Date().timeIntervalSince($0.lastAudio) < 0.5 }
 
         // The endpoint string changes when a sender's port changes; that's rare, fine to publish.
         let cb = onUpdate, liveCb = onLive
         DispatchQueue.main.async {
             cb?(s)
-            liveCb?(live)
+            if let live { liveCb?(live) }
         }
     }
 }

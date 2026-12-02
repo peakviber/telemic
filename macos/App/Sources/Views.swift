@@ -403,7 +403,7 @@ struct PeerRow: View {
     /// Selected: a light fill. A row you can click shows a lighter one on hover, like a menu item.
     private var rowFill: Double {
         if selected { return 0.06 }
-        return peer.online && hovering.value ? 0.05 : 0
+        return peer.online && hovering.value ? 0.08 : 0
     }
 
     var body: some View {

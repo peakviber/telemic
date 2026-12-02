@@ -175,7 +175,7 @@ final class SenderEngine {
         q.async { [self] in
             body()
             actions += 1
-            publish()
+            publish(meters: false)
         }
     }
 
@@ -498,7 +498,9 @@ final class SenderEngine {
     var currentLink: Link { q.sync { link } }
     var currentRTT: Int? { q.sync { rttMs } }
 
-    private func publish() {
+    /// `meters: false` (right after a user action) sends only the structural snapshot, so the
+    /// level peak keeps its usual 100 ms window.
+    private func publish(meters: Bool = true) {
         var s = Snapshot()
         s.target = target
         s.receiverName = receiverName
@@ -515,12 +517,15 @@ final class SenderEngine {
         s.discovered = discovered.values.sorted { $0.name < $1.name }
         s.discovering = discovering
         s.saved = saved
-        let live = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
-        peak = 0
+        var live: Live?
+        if meters {
+            live = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
+            peak = 0
+        }
         let cb = onUpdate, liveCb = onLive
         DispatchQueue.main.async {
             cb?(s)
-            liveCb?(live)
+            if let live { liveCb?(live) }
         }
     }
 }
