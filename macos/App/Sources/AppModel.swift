@@ -114,7 +114,10 @@ final class AppModel {
             }
             e.start()
             senderEngine = e
-            if sender.target == nil { e.discover() }
+            // Start from this engine's state, not what the last sending session left behind.
+            sender = e.currentSnapshot
+            // Through the model like any click, so the engine's action count matches ours.
+            if sender.target == nil { discover() }
         case nil:
             break
         }
@@ -124,7 +127,9 @@ final class AppModel {
     //
     // A click changes the panel right away (optimistically) and then tells the engine, which
     // works on its own queue and answers with a snapshot. Snapshots taken before the engine
-    // saw the click would briefly undo it, so they're dropped (for at most a second).
+    // saw the click would briefly undo it, so they're dropped (for at most a second). The
+    // engine counts its user actions and the app counts what it sent, so every engine user
+    // action must go through onReceiver / onSender, or the counts drift apart.
 
     private let stopping = DispatchGroup()     // engines still shutting down in the background
     @ObservationIgnored private var receiverSent = 0

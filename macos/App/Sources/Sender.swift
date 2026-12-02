@@ -510,6 +510,23 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
     /// `meters: false` (right after a user action) sends only the structural snapshot, so the
     /// level peak keeps its usual 100 ms window.
     private func publish(meters: Bool = true) {
+        let s = snapshot()
+        var live: Live?
+        if meters {
+            live = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
+            peak = 0
+        }
+        let cb = onUpdate, liveCb = onLive
+        DispatchQueue.main.async {
+            cb?(s)
+            if let live { liveCb?(live) }
+        }
+    }
+
+    /// The state right now, for the app to start from when it switches to sending.
+    var currentSnapshot: Snapshot { q.sync { snapshot() } }
+
+    private func snapshot() -> Snapshot {
         var s = Snapshot()
         s.target = target
         s.receiverName = receiverName
@@ -526,15 +543,6 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
         s.discovered = discovered.values.sorted { $0.name < $1.name }
         s.discovering = discovering
         s.saved = saved
-        var live: Live?
-        if meters {
-            live = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
-            peak = 0
-        }
-        let cb = onUpdate, liveCb = onLive
-        DispatchQueue.main.async {
-            cb?(s)
-            if let live { liveCb?(live) }
-        }
+        return s
     }
 }
