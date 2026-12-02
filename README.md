@@ -89,6 +89,7 @@ Needs only the Xcode Command Line Tools (no Xcode project).
 `release.sh` (build, tests, sign, notarize, staple, sign the Sparkle feed) and attaches
 `Telemic-0.7.1.dmg` and `appcast.xml` to the release; installed copies pick it up within a day,
 or right away via **⋯ → Check for Updates…**. The secrets it needs are listed at the top of the workflow.
+The release text becomes the notes in the update window; anything below a line `---` stays on GitHub only.
 
 `build-app.sh` fetches the pinned [Sparkle](https://sparkle-project.org) release into `Vendor/`
 (hash-checked, not committed). Only Developer ID signed releases check for updates; self-built

@@ -13,6 +13,8 @@
 #        SPARKLE_KEY_FILE                                    exported with generate_keys -x
 #        the login keychain, account "remotemic"             (default on the release Mac)
 #      Its public half is SUPublicEDKey in App/Info.plist.
+#   4. Optionally RELEASE_NOTES_FILE: HTML shown in the update window (CI renders it from the
+#      GitHub release text).
 #
 # The version comes from App/Info.plist (CI sets it from the release tag first).
 set -euo pipefail
@@ -59,6 +61,10 @@ spctl --assess --type open --context context:primary-signature -v "$DMG"
 
 # Sparkle appcast for this release (served from the latest GitHub release).
 SIG=$(Vendor/Sparkle/bin/sign_update "${SPARKLE_AUTH[@]}" "$DMG")
+NOTES=""
+if [ -n "${RELEASE_NOTES_FILE:-}" ] && [ -s "$RELEASE_NOTES_FILE" ]; then
+  NOTES="      <description><![CDATA[$(sed 's/]]>/]]\&gt;/g' "$RELEASE_NOTES_FILE")]]></description>"
+fi
 URL="https://github.com/peakviber/telemic/releases/download/v$VERSION/Telemic-$VERSION.dmg"
 cat > dist/appcast.xml <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -72,6 +78,7 @@ cat > dist/appcast.xml <<XML
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <link>https://github.com/peakviber/telemic/releases/tag/v$VERSION</link>
+$NOTES
       <enclosure url="$URL" type="application/octet-stream" $SIG />
     </item>
   </channel>

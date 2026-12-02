@@ -91,6 +91,19 @@ jobs:
             echo "NOTARY_KEY_FILE=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
           fi
 
+      # What the update window shows: the release text up to a line "---" (anything below it,
+      # like install notes for new users, stays on GitHub), rendered to HTML.
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --json body --jq .body \
+            | sed '/^---[[:space:]]*$/,$d' | grep -v 'Generated with \[Claude Code\]' > "$RUNNER_TEMP/notes.md" || true
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            gh api markdown -f text="$(cat "$RUNNER_TEMP/notes.md")" -f mode=gfm -f context="$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.html"
+            echo "RELEASE_NOTES_FILE=$RUNNER_TEMP/notes.html" >> "$GITHUB_ENV"
+          fi
+
       - name: Build, notarize, sign the update feed
         env:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
