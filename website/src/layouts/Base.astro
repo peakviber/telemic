@@ -1,0 +1,69 @@
+---
+import { Font } from "astro:assets";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description?: string;
+  noindex?: boolean;
+}
+
+const { title, description, noindex = false } = Astro.props;
+// Absolute once `site` is set in astro.config.mjs; crawlers need absolute og:image URLs.
+const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : "/assets/og-image.png";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Telemic" />
+    <meta property="og:title" content={title} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Telemic" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    {description && <meta name="twitter:description" content={description} />}
+    <meta name="twitter:image" content={ogImage} />
+
+    <link rel="icon" href="/assets/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+
+    <Font cssVariable="--font-inter" preload />
+  </head>
+  <body>
+    <header class="nav wrap">
+      <a class="brand" href="/">
+        <img src="/assets/favicon.svg" alt="" width="28" height="28" />
+        <span class="brand-text">Telemic<small>by peakviber</small></span>
+      </a>
+      <a class="nav-link" href="https://github.com/peakviber/telemic">GitHub</a>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="footer wrap">
+      <span>© {new Date().getFullYear()} Telemic</span>
+      <nav>
+        <a href="https://github.com/peakviber/telemic">GitHub</a>
+        <a href="https://github.com/peakviber/telemic/releases">Releases</a>
+        <a href="https://github.com/peakviber/telemic/blob/main/LICENSE">License</a>
+      </nav>
+    </footer>
+  </body>
+</html>

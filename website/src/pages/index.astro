@@ -1,0 +1,25 @@
+---
+import Base from "../layouts/Base.astro";
+
+const repo = "https://github.com/peakviber/telemic";
+// TODO(#5): switch to a stable direct DMG link.
+const download = `${repo}/releases/latest`;
+---
+
+<Base
+  title="Telemic — Use one Mac's mic on another Mac"
+  description="Free, open-source menu bar app. Turn one Mac's microphone into a virtual mic on another Mac, over Tailscale or your local network."
+>
+  <section class="hero wrap">
+    <img class="hero-icon" src="/assets/favicon.svg" alt="Telemic icon" width="104" height="104" />
+    <h1>Your Mac's mic,<br />on another Mac.</h1>
+    <p class="lead">
+      A free menu bar app. One Mac's microphone becomes a virtual mic on another — over Tailscale or your local network.
+    </p>
+    <div class="cta">
+      <a class="button" href={download}>Download for Mac</a>
+      <a class="button secondary" href={repo}>View source</a>
+    </div>
+    <p class="fine">Free &amp; open source · macOS 13+ · Apple silicon &amp; Intel</p>
+  </section>
+</Base>
