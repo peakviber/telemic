@@ -701,10 +701,11 @@ struct ReceiverPicker: View {
             // The refresh button is always laid out (hidden while searching) so the header doesn't jump.
             TitledSection(L("附近的接收端", "Nearby receivers")) {
                 if model.sender.discovering {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text(L("正在搜索…", "Searching…")).font(.caption).foregroundStyle(.secondary)
-                    }
+                    // The spinner sits over the text's leading padding and adds no height: the row
+                    // is one caption line, like the text that replaces it.
+                    Text(L("正在搜索…", "Searching…")).font(.caption).foregroundStyle(.secondary)
+                        .padding(.leading, 16)
+                        .overlay(alignment: .leading) { ProgressView().controlSize(.mini) }
                 } else if found.isEmpty {
                     Text(L("没有找到。确认接收端已打开，或在下面输入地址。", "None found. Make sure a receiver is running, or enter its address below."))
                         .font(.caption).foregroundStyle(.secondary)
