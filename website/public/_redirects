@@ -1,0 +1,3 @@
+# Stable download link: GitHub sends latest/download/<name> to that file in the newest
+# release, and the Release workflow attaches every DMG under the fixed name Telemic.dmg too.
+/download https://github.com/peakviber/telemic/releases/latest/download/Telemic.dmg 302
