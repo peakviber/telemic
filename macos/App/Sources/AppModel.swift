@@ -373,22 +373,23 @@ final class AppModel: ObservableObject {
         NSApp.terminate(nil)
     }
 
-    /// Menu bar icon; `receiving` comes from the live store (only the label observes it).
+    /// Menu bar icon: a resource name in `MenuBar/` (drawn by brand/make-assets.swift).
+    /// `receiving` comes from the live store (only the label observes it).
     func menuIcon(receiving: Bool) -> String {
         switch role {
-        case nil: return "mic.badge.plus"
+        case nil: return "setup"
         case .send:
-            if sender.target == nil { return "mic.slash" }
+            if sender.target == nil { return "send-off" }
             switch sender.link {
-            case .connecting, .denied, .keyChanged, .noTarget: return "exclamationmark.triangle"
-            case .pending, .standby: return sender.sending ? "mic" : "mic.slash"
-            case .active: return sender.sending ? "mic.fill" : "mic.slash"
+            case .connecting, .denied, .keyChanged, .noTarget: return "warning"
+            case .pending, .standby: return sender.sending ? "send-standby" : "send-off"
+            case .active: return sender.sending ? "send-on" : "send-off"
             }
         case .receive:
-            if receiver.error != nil { return "exclamationmark.triangle" }
-            if case .ready = driver {} else { return "exclamationmark.triangle" }
-            if receiver.peers.contains(where: { $0.approval == nil && $0.online }) { return "person.crop.circle.badge.questionmark" }
-            return receiving ? "waveform" : "ear"
+            if receiver.error != nil { return "warning" }
+            if case .ready = driver {} else { return "warning" }
+            if receiver.peers.contains(where: { $0.approval == nil && $0.online }) { return "receive-ask" }
+            return receiving ? "receive-on" : "receive-idle"
         }
     }
 }
