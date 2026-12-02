@@ -22,7 +22,7 @@ final class Updates: NSObject, SPUStandardUserDriverDelegate {
     }
 
     func checkNow() {
-        NSApp.activate(ignoringOtherApps: true)   // menu bar app: bring Sparkle's window forward
+        NSApp.activate()   // menu bar app: bring Sparkle's window forward
         controller?.checkForUpdates(nil)
     }
 

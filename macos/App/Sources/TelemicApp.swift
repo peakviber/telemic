@@ -2,22 +2,21 @@ import SwiftUI
 
 @main
 struct TelemicApp: App {
-    @StateObject private var model: AppModel
+    @State private var model: AppModel
 
     init() {
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
         if SingleInstance.handOffToRunningCopy() { exit(0) }
         LegacyMigration.run()
-        _model = StateObject(wrappedValue: AppModel())
+        _model = State(initialValue: AppModel())
     }
 
     var body: some Scene {
         MenuBarExtra {
             MenuView()
-                .environmentObject(model)
-                .environmentObject(model.live)
+                .environment(model)
         } label: {
-            MenuBarLabel(model: model, live: model.live)
+            MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
     }

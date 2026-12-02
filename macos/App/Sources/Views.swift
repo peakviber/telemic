@@ -7,7 +7,7 @@ import SwiftUI
 // Settings live in ⋯; warnings appear only when something actually needs attention.
 
 struct MenuView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -30,28 +30,6 @@ struct MenuView: View {
         // and only the bottom edge moves. minHeight 0 stops AppKit from snapping the window
         // taller on its own before FitWindowToContent can animate it.
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-    }
-}
-
-/// A text or symbol swap: the old one blurs, shrinks a little and fades out while the new one
-/// comes into focus. The same idea as Apple's `.blurReplace` transition and SF Symbols' replace
-/// effect (macOS 14+), written out so it also runs on macOS 13. A small blur on a few glyphs
-/// for 0.22 s, drawn by Core Animation: no measurable cost.
-private struct BlurFade: ViewModifier {
-    let active: Bool
-    let anchor: UnitPoint
-    func body(content: Content) -> some View {
-        content
-            .blur(radius: active ? 5 : 0)
-            .scaleEffect(active ? 0.95 : 1, anchor: anchor)
-            .opacity(active ? 0 : 1)
-    }
-}
-
-extension AnyTransition {
-    static var blurFade: AnyTransition { blurFade(anchor: .leading) }
-    static func blurFade(anchor: UnitPoint) -> AnyTransition {
-        .modifier(active: BlurFade(active: true, anchor: anchor), identity: BlurFade(active: false, anchor: anchor))
     }
 }
 
@@ -116,31 +94,30 @@ private struct FitWindowToContent: NSViewRepresentable {
 // MARK: - Header
 
 struct HeaderBar: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            // Old and new overlap in a ZStack, so a swap blurs one out while the other comes in.
-            ZStack {
-                Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
-                    .font(.system(size: 15))
-                    .id(model.role)
-                    .transition(.blurFade(anchor: .center))
-            }
-            .frame(width: 18, height: 18)
+            // The system's symbol replace effect, in a fixed frame.
+            Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
+                .font(.system(size: 15))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 18, height: 18)
+            // Text swaps blur out and in (the system's blurReplace). Old and new overlap in a
+            // ZStack, so the header keeps its height while they cross.
             VStack(alignment: .leading, spacing: 1) {
                 ZStack(alignment: .leading) {
                     titleLine
                         .id(model.statusTitle + (model.senderConnected ? "|" + model.targetName : ""))
-                        .transition(.blurFade)
+                        .transition(.blurReplace)
                 }
                 if let sub = model.statusSubtitle {
                     ZStack(alignment: .leading) {
                         Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             .id(sub)
-                            .transition(.blurFade)
+                            .transition(.blurReplace)
                     }
-                    .transition(.blurFade)
+                    .transition(.blurReplace)
                 }
             }
             Spacer(minLength: 4)
@@ -179,7 +156,7 @@ struct HeaderBar: View {
 
 /// The receiver's name in the title while connected: switch to a recent receiver, or disconnect.
 struct ReceiverMenu: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         Menu {
@@ -206,13 +183,14 @@ struct ReceiverMenu: View {
 // MARK: - Footer
 
 struct Footer: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack {
             if let role = model.role {
                 // Switching may ask first (an alert), so do it outside the view update.
-                Picker("", selection: Binding(get: { role }, set: { r in DispatchQueue.main.async { model.requestSwitch(to: r) } })) {
+                Picker("", selection: Binding(get: { model.switchingTo ?? role },
+                                              set: { r in DispatchQueue.main.async { model.requestSwitch(to: r) } })) {
                     Text(L("发送", "Send")).tag(Role.send)
                     Text(L("接收", "Receive")).tag(Role.receive)
                 }
@@ -228,7 +206,7 @@ struct Footer: View {
 }
 
 struct MoreMenu: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         Menu {
@@ -281,7 +259,7 @@ struct MoreMenu: View {
 // MARK: - Role picker (first run)
 
 struct RolePicker: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -321,7 +299,7 @@ struct RoleButton: View {
 // list of senders, and this Mac's address. Only the title and the checkmark change.
 
 struct ReceiverView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -357,7 +335,7 @@ struct ReceiverView: View {
 
 /// This Mac's address, always under the list. The hint above it only shows until a sender has connected.
 struct AddressRow: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     let showHint: Bool
 
     var body: some View {
@@ -381,8 +359,8 @@ struct AddressRow: View {
 /// The address; click anywhere on it to copy. Hovering shows a rounded background and a
 /// copy icon on the right (a checkmark once copied).
 struct CopyableAddress: View {
-    @EnvironmentObject var model: AppModel
-    @StateObject private var hovering = ViewState(false)
+    @Environment(AppModel.self) private var model
+    @State private var hovering = false
 
     var body: some View {
         Button {
@@ -390,29 +368,25 @@ struct CopyableAddress: View {
         } label: {
             HStack(spacing: 5) {
                 Text(model.receiverAddress).font(.system(.caption, design: .monospaced))
-                // Both symbols are always laid out (they differ in size), only one is visible.
-                ZStack {
-                    Image(systemName: "doc.on.doc").opacity(model.copied ? 0 : 1)
-                    Image(systemName: "checkmark").opacity(model.copied ? 1 : 0)
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .opacity(hovering.value || model.copied ? 1 : 0)
+                SwapSymbol(model.copied ? "checkmark" : "doc.on.doc", among: ["doc.on.doc", "checkmark"])
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .opacity(hovering || model.copied ? 1 : 0)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hovering.value ? 0.08 : 0)))
+            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering.value = $0 }
+        .onHover { hovering = $0 }
         .help(model.copied ? L("已复制", "Copied") : L("点击复制", "Click to copy"))
     }
 }
 
 /// Not installed, outdated, or not loaded: one card, one button, the reason in small text.
 struct DriverCard: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     private var reason: String {
         switch model.driver {
@@ -462,7 +436,7 @@ struct Notice: View {
 }
 
 struct PendingCard: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     let peer: ReceiverEngine.PeerView
 
     var body: some View {
@@ -483,16 +457,16 @@ struct PendingCard: View {
 /// One approved sender. Single choice: the one being listened to has the checkmark, the
 /// level meter and (on hover, or while muted) its volume; the others show an online dot.
 struct PeerRow: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     let peer: ReceiverEngine.PeerView
-    @StateObject private var hovering = ViewState(false)
+    @State private var hovering = false
 
     private var selected: Bool { model.receiver.selected == peer.id && peer.online }
 
     /// Selected: a light fill. A row you can click shows a lighter one on hover.
     private var rowFill: Double {
         if selected { return 0.08 }
-        return peer.online && hovering.value ? 0.05 : 0
+        return peer.online && hovering ? 0.05 : 0
     }
 
     var body: some View {
@@ -513,8 +487,8 @@ struct PeerRow: View {
                 if selected {
                     // Always laid out, only hidden: showing it on hover must not move the name.
                     // (All of this line's controls are 16 pt or less, inside its fixed height.)
-                    let visible = hovering.value || peer.muted
-                    VolumeControl(peer: peer, showSlider: hovering.value)
+                    let visible = hovering || peer.muted
+                    VolumeControl(peer: peer, showSlider: hovering)
                         .opacity(visible ? 1 : 0)
                         .allowsHitTesting(visible)
                 } else {
@@ -539,8 +513,10 @@ struct PeerRow: View {
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(rowFill)))
+        // The row grows and shrinks as one piece, its contents moving with it.
+        .geometryGroup()
         .contentShape(Rectangle())
-        .onHover { hovering.value = $0 }
+        .onHover { hovering = $0 }
         .onTapGesture { if peer.online, !selected { model.select(peer.id) } }
         .help(peer.online && !selected ? L("点击收听这一台", "Click to listen to this one") : "")
         .contextMenu { SenderContextMenu(peer: peer) }
@@ -549,34 +525,31 @@ struct PeerRow: View {
 
 /// Speaker (click to mute this sender) and a short volume slider.
 struct VolumeControl: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     let peer: ReceiverEngine.PeerView
     let showSlider: Bool
-    @StateObject private var dragging = ViewState<Double?>(nil)
+    @State private var dragging: Double?
 
     var body: some View {
         HStack(spacing: 4) {
             Button {
                 model.setMuted(peer.id, !peer.muted)
             } label: {
-                // Both symbols are always laid out (they differ in size), only one is visible.
-                ZStack {
-                    Image(systemName: "speaker.wave.2.fill").opacity(peer.muted ? 0 : 1)
-                    Image(systemName: "speaker.slash.fill").opacity(peer.muted ? 1 : 0)
-                }
-                .foregroundStyle(.secondary)
-                .contentShape(Rectangle())
+                SwapSymbol(peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                           among: ["speaker.wave.2.fill", "speaker.slash.fill"])
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
-            Slider(value: Binding(get: { dragging.value ?? (peer.muted ? 0 : Double(peer.gain)) },
+            Slider(value: Binding(get: { dragging ?? (peer.muted ? 0 : Double(peer.gain)) },
                                   set: { v in
-                                      dragging.value = v
+                                      dragging = v
                                       if peer.muted { model.setMuted(peer.id, false) }
                                       model.setGain(peer.id, Float(v))
                                   }),
                    in: 0...2,
-                   onEditingChanged: { editing in if !editing { dragging.value = nil } })
+                   onEditingChanged: { editing in if !editing { dragging = nil } })
                 .controlSize(.mini)
                 .frame(width: 64)
                 .opacity(showSlider ? (peer.muted ? 0.5 : 1) : 0)
@@ -587,7 +560,7 @@ struct VolumeControl: View {
 }
 
 struct SenderContextMenu: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     let peer: ReceiverEngine.PeerView
 
     var body: some View {
@@ -604,7 +577,7 @@ struct SenderContextMenu: View {
 // MARK: - Sender
 
 struct SenderView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -626,7 +599,7 @@ struct SenderView: View {
 
 /// The only sender state that needs a decision: both choices sit inside the warning.
 struct KeyChangedBlock: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -649,7 +622,7 @@ struct KeyChangedBlock: View {
 }
 
 struct ConnectedSection: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -668,7 +641,7 @@ struct ConnectedSection: View {
 
 /// 「麦克风」, the input device, and the on/off switch on the right.
 struct MicRow: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 8) {
@@ -686,6 +659,7 @@ struct MicRow: View {
             } label: {
                 Image(systemName: model.sender.sending ? "mic.fill" : "mic.slash")
                     .font(.system(size: 14))
+                    .contentTransition(.symbolEffect(.replace))
                     .frame(width: 26, height: 22)
                     .foregroundStyle(model.sender.sending ? Color.accentColor : Color.secondary)
                     .background(RoundedRectangle(cornerRadius: 6)
@@ -693,6 +667,7 @@ struct MicRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .animation(.snappy, value: model.sender.sending)
             .help(model.sender.sending ? L("关闭麦克风", "Turn microphone off") : L("打开麦克风", "Turn microphone on"))
         }
         // Devices may have been plugged in or out since the panel was last open.
@@ -701,7 +676,7 @@ struct MicRow: View {
 }
 
 struct ReceiverPicker: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -710,23 +685,17 @@ struct ReceiverPicker: View {
             }
             let found = model.sender.discovered.filter { d in !model.sender.saved.contains { $0.endpoint == d.endpoint } }
             if !model.sender.saved.isEmpty {
-                TitledSection(title: L("最近连接", "Recent"), trailing: AnyView(
-                    Button(L("清除记录", "Clear")) { model.clearSaved() }
-                        .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary))) {
+                TitledSection(L("最近连接", "Recent")) {
                     ForEach(model.sender.saved) { s in
                         ReceiverButton(name: s.name, endpoint: s.endpoint) { model.removeSaved(s.endpoint) }
                     }
+                } trailing: {
+                    Button(L("清除记录", "Clear")) { model.clearSaved() }
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
                 }
             }
             // The refresh button is always laid out (hidden while searching) so the header doesn't jump.
-            TitledSection(title: L("附近的接收端", "Nearby receivers"), trailing: AnyView(
-                Button { model.discover() } label: {
-                    Image(systemName: "arrow.clockwise").font(.caption).frame(width: 14, height: 14)
-                }
-                .buttonStyle(.plain)
-                .opacity(model.sender.discovering ? 0 : 1)
-                .allowsHitTesting(!model.sender.discovering)
-                .help(L("重新搜索", "Search again")))) {
+            TitledSection(L("附近的接收端", "Nearby receivers")) {
                 if model.sender.discovering {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
@@ -737,9 +706,17 @@ struct ReceiverPicker: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(found) { d in ReceiverButton(name: d.name, endpoint: d.endpoint) }
+            } trailing: {
+                Button { model.discover() } label: {
+                    Image(systemName: "arrow.clockwise").font(.caption).frame(width: 14, height: 14)
+                }
+                .buttonStyle(.plain)
+                .opacity(model.sender.discovering ? 0 : 1)
+                .allowsHitTesting(!model.sender.discovering)
+                .help(L("重新搜索", "Search again"))
             }
             HStack {
-                TextField("100.64.0.10:47810", text: $model.manualAddress)
+                TextField("100.64.0.10:47810", text: Bindable(model).manualAddress)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { model.connectManual() }
                 Button(L("连接", "Connect")) { model.connectManual() }
@@ -749,17 +726,23 @@ struct ReceiverPicker: View {
     }
 }
 
-struct TitledSection<Content: View>: View {
+struct TitledSection<Content: View, Trailing: View>: View {
     let title: String
-    var trailing: AnyView? = nil
-    @ViewBuilder let content: Content
+    let content: Content
+    let trailing: Trailing
+
+    init(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.content = content()
+        self.trailing = trailing()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if let trailing { trailing }
+                trailing
             }
             content
         }
@@ -768,11 +751,11 @@ struct TitledSection<Content: View>: View {
 
 /// A receiver to connect to. Recent ones show ✕ on hover to remove them from the list.
 struct ReceiverButton: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     let name: String
     let endpoint: Endpoint
     var onRemove: (() -> Void)? = nil
-    @StateObject private var hovering = ViewState(false)
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -795,41 +778,54 @@ struct ReceiverButton: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .opacity(hovering.value ? 1 : 0)
-                .allowsHitTesting(hovering.value)
+                .opacity(hovering ? 1 : 0)
+                .allowsHitTesting(hovering)
                 .help(L("从列表移除", "Remove from list"))
             }
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(hovering.value ? 0.08 : 0.05)))
-        .onHover { hovering.value = $0 }
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(hovering ? 0.08 : 0.05)))
+        .onHover { hovering = $0 }
     }
 }
 
-// MARK: - View state
+// MARK: - Symbol swap
 
-/// A view's own small piece of state (hover, a slider mid-drag). `@State` is a macro in newer
-/// SDKs and the Command Line Tools ship without its compiler plugin, so the build only needs
-/// plain property wrappers: this object, held with `@StateObject`.
-final class ViewState<Value>: ObservableObject {
-    @Published var value: Value
-    init(_ value: Value) { self.value = value }
+/// An SF Symbol that changes with the system's replace effect. It takes the size of the
+/// largest symbol it can show (symbols differ in width and height), so a swap never moves
+/// anything around it.
+struct SwapSymbol: View {
+    let name: String
+    let all: [String]
+
+    init(_ name: String, among all: [String]) {
+        self.name = name
+        self.all = all
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(all, id: \.self) { Image(systemName: $0).hidden() }
+            Image(systemName: name).contentTransition(.symbolEffect(.replace))
+        }
+        .animation(.snappy, value: name)
+    }
 }
 
 // MARK: - Live meters
 //
-// These are the only views that observe `LiveStore` (10 updates a second). Everything
-// else, menus included, observes `AppModel`, which changes only on real events.
+// These are the only views that read `model.live` (10 updates a second), so they're the
+// only ones redrawn that often. Everything else, menus included, redraws on real events.
 
 struct PeerMeter: View {
-    @EnvironmentObject var live: LiveStore
+    @Environment(AppModel.self) private var model
     let id: UUID
     let active: Bool
 
     var body: some View {
-        LevelBar(level: live.receiver.levels[id] ?? 0, active: active)
-        if let left = live.receiver.loss[id]?.residual, left > 0.02 {
+        LevelBar(level: model.live.receiver.levels[id] ?? 0, active: active)
+        if let left = model.live.receiver.loss[id]?.residual, left > 0.02 {
             Text(L(String(format: "声音断续：补偿后仍丢失 %.0f%%", left * 100),
                    String(format: "Choppy audio: %.0f%% still lost after recovery", left * 100)))
                 .font(.caption2).foregroundStyle(.orange)
@@ -838,21 +834,20 @@ struct PeerMeter: View {
 }
 
 struct SenderMeter: View {
-    @EnvironmentObject var live: LiveStore
+    @Environment(AppModel.self) private var model
     let on: Bool
     let active: Bool
 
     var body: some View {
-        LevelBar(level: on ? live.sender.level : 0, active: active)
+        LevelBar(level: on ? model.live.sender.level : 0, active: active)
     }
 }
 
 struct MenuBarLabel: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var live: LiveStore
+    let model: AppModel
 
     var body: some View {
-        Image(nsImage: MenuBarIcon.image(model.menuIcon(receiving: live.receiver.receiving)))
+        Image(nsImage: MenuBarIcon.image(model.menuIcon(receiving: model.live.receiver.receiving)))
     }
 }
 

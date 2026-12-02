@@ -76,7 +76,7 @@ cat > dist/appcast.xml <<XML
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <link>https://github.com/peakviber/telemic/releases/tag/v$VERSION</link>
 $NOTES
       <enclosure url="$URL" type="application/octet-stream" $SIG />

@@ -1,39 +1,43 @@
 import AppKit
 import CoreAudio
+import Observation
 import ServiceManagement
 import SwiftUI
 
 enum Role: String { case send, receive }
 
-/// Meters and stats that change ~10× a second. Kept out of `AppModel` on purpose:
-/// only the level bars and the menu bar icon observe this, so menus (whose open
-/// submenus close when SwiftUI rebuilds them) aren't redrawn by every meter tick.
-@MainActor
-final class LiveStore: ObservableObject {
-    @Published var receiver = ReceiverEngine.Live()
-    @Published var sender = SenderEngine.Live()
+/// Meters and stats that change ~10× a second, kept apart from the rest of the state so
+/// it's clear what changes constantly. Observation tracks each property, so only the views
+/// that read these (the level bars, the menu bar icon) redraw on every tick; menus, whose
+/// open submenus close when SwiftUI rebuilds them, don't.
+@MainActor @Observable
+final class LiveStore {
+    var receiver = ReceiverEngine.Live()
+    var sender = SenderEngine.Live()
 }
 
-@MainActor
-final class AppModel: ObservableObject {
-    @Published private(set) var role: Role?
-    @Published var receiver = ReceiverEngine.Snapshot()
-    @Published var sender = SenderEngine.Snapshot()
-    @Published var driver: DriverManager.Status = .notInstalled
-    @Published var driverBusy = false
-    @Published var driverError: String?
-    @Published var openAtLogin = SMAppService.mainApp.status == .enabled
-    @Published var loginError: String?
-    @Published var inputs: [(uid: String, name: String)] = []
-    @Published var copied = false
-    @Published var diagnosticsCopied = false
-    @Published var telemicIsDefault = false
-    @Published var manualAddress = ""
-    @Published var manualError = false
+@MainActor @Observable
+final class AppModel {
+    private(set) var role: Role?
+    /// The role the 发送 | 接收 control shows while its confirmation alert is up.
+    private(set) var switchingTo: Role?
+    var receiver = ReceiverEngine.Snapshot()
+    var sender = SenderEngine.Snapshot()
+    var driver: DriverManager.Status = .notInstalled
+    var driverBusy = false
+    var driverError: String?
+    var openAtLogin = SMAppService.mainApp.status == .enabled
+    var loginError: String?
+    var inputs: [(uid: String, name: String)] = []
+    var copied = false
+    var diagnosticsCopied = false
+    var telemicIsDefault = false
+    var manualAddress = ""
+    var manualError = false
 
     let live = LiveStore()
-    private var receiverEngine: ReceiverEngine?
-    private var senderEngine: SenderEngine?
+    @ObservationIgnored private var receiverEngine: ReceiverEngine?
+    @ObservationIgnored private var senderEngine: SenderEngine?
     private let notifier = PendingNotifier()
 
     init() {
@@ -123,8 +127,10 @@ final class AppModel: ObservableObject {
     // saw the click would briefly undo it, so they're dropped (for at most a second).
 
     private let stopping = DispatchGroup()     // engines still shutting down in the background
-    private var receiverSent = 0, receiverSentAt = Date.distantPast
-    private var senderSent = 0, senderSentAt = Date.distantPast
+    @ObservationIgnored private var receiverSent = 0
+    @ObservationIgnored private var receiverSentAt = Date.distantPast
+    @ObservationIgnored private var senderSent = 0
+    @ObservationIgnored private var senderSentAt = Date.distantPast
 
     private func apply(_ s: ReceiverEngine.Snapshot) {
         if s.actions < receiverSent, Date().timeIntervalSince(receiverSentAt) < 1 { return }
@@ -245,7 +251,7 @@ final class AppModel: ObservableObject {
         alert.accessoryView = field
         alert.addButton(withTitle: L("保存", "Save"))
         alert.addButton(withTitle: L("取消", "Cancel"))
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         alert.window.initialFirstResponder = field
         if alert.runModal() == .alertFirstButtonReturn {
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -465,13 +471,12 @@ final class AppModel: ObservableObject {
         }
         alert.addButton(withTitle: L("切换", "Switch"))
         alert.addButton(withTitle: L("取消", "Cancel"))
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn {
-            choose(r)
-        } else {
-            // The segmented control already moved; redraw it back to the current role.
-            DispatchQueue.main.async { self.objectWillChange.send() }
-        }
+        // The control shows the new role while asking; on Cancel it goes back.
+        switchingTo = r
+        NSApp.activate()
+        let confirmed = alert.runModal() == .alertFirstButtonReturn
+        switchingTo = nil
+        if confirmed { choose(r) }
         reopenPanel()
     }
 
@@ -486,7 +491,7 @@ final class AppModel: ObservableObject {
     func openPanel() {
         // Already open: clicking the icon again would close it.
         if PanelWindow.current?.isVisible == true { return }
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         for w in NSApp.windows where w.className.contains("NSStatusBarWindow") {
             if w.isVisible, let button = findStatusButton(in: w.contentView) {
                 button.performClick(nil)

@@ -1,8 +1,17 @@
 #!/bin/bash
 # Builds build/Telemic.app (universal) with the Telemic driver inside.
-# Needs only the Command Line Tools. Signs ad hoc unless SIGN_ID is set.
+# Needs Xcode 26: SwiftUI's @Observable and @State are macros, and their compiler plugin
+# ships with Xcode, not the Command Line Tools. Signs ad hoc unless SIGN_ID is set.
 set -euo pipefail
 cd "$(dirname "$0")"
+
+# Use Xcode even while xcode-select still points at the Command Line Tools.
+if [ -z "${DEVELOPER_DIR:-}" ] && [[ "$(xcode-select -p 2>/dev/null)" != *.app/* ]]; then
+  XCODE=/Applications/Xcode.app
+  [ -d "$XCODE" ] || XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | tail -1)
+  [ -n "$XCODE" ] || { echo "Building Telemic needs Xcode (SwiftUI's macros aren't in the Command Line Tools)." >&2; exit 1; }
+  export DEVELOPER_DIR="$XCODE/Contents/Developer"
+fi
 
 SIGN_ID="${SIGN_ID:--}"
 OUT=build
@@ -24,7 +33,7 @@ cp -R Vendor/Sparkle/Sparkle.framework "$APP/Contents/Frameworks/"
 SOURCES=(App/Sources/*.swift)
 for arch in arm64 x86_64; do
   swiftc -O -parse-as-library -swift-version 5 \
-    -target "$arch-apple-macos13.0" \
+    -target "$arch-apple-macos26.0" \
     -F Vendor/Sparkle -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$OUT/Telemic-$arch" "${SOURCES[@]}"
 done
