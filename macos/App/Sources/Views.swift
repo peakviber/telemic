@@ -125,6 +125,7 @@ struct Footer: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .controlSize(.small)
                 .fixedSize()
             }
             Spacer()
@@ -275,14 +276,41 @@ struct AddressRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Text(L("本机地址", "This Mac")).font(.caption).foregroundStyle(.secondary)
-                Text(model.receiverAddress).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                CopyableAddress()
                 Spacer()
-                Button(model.copied ? L("已复制", "Copied") : L("复制", "Copy")) { model.copyAddress() }
-                    .controlSize(.small)
             }
         }
+    }
+}
+
+/// The address; click anywhere on it to copy. Hovering shows a rounded background and a
+/// copy icon on the right (a checkmark once copied).
+struct CopyableAddress: View {
+    @EnvironmentObject var model: AppModel
+    @StateObject private var hovering = ViewState(false)
+
+    var body: some View {
+        Button {
+            model.copyAddress()
+        } label: {
+            HStack(spacing: 5) {
+                Text(model.receiverAddress).font(.system(.caption, design: .monospaced))
+                Image(systemName: model.copied ? "checkmark" : "doc.on.doc")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 12)
+                    .opacity(hovering.value || model.copied ? 1 : 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hovering.value ? 0.08 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering.value = $0 }
+        .help(model.copied ? L("已复制", "Copied") : L("点击复制", "Click to copy"))
     }
 }
 
@@ -374,12 +402,18 @@ struct PeerRow: View {
                     .opacity(selected ? 1 : 0)
                     .frame(width: 14)
                 Text(peer.displayName).lineLimit(1)
-                if let note = peer.version.note(ours: AppModel.version) {
-                    VersionBadge(note: note)
+                if !selected, let note = peer.version.note(ours: AppModel.version) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.caption2).foregroundStyle(.orange)
+                        .help(note)
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 if selected {
-                    if hovering.value || peer.muted { VolumeControl(peer: peer, showSlider: hovering.value) }
+                    // Always laid out, only hidden: showing it on hover must not move the name.
+                    let visible = hovering.value || peer.muted
+                    VolumeControl(peer: peer, showSlider: hovering.value)
+                        .opacity(visible ? 1 : 0)
+                        .allowsHitTesting(visible)
                 } else {
                     Circle()
                         .fill(peer.online ? Color.green : Color.secondary.opacity(0.6))
@@ -388,6 +422,9 @@ struct PeerRow: View {
             }
             if selected {
                 PeerMeter(id: peer.id, active: !peer.muted).padding(.leading, 20)
+                if let note = peer.version.note(ours: AppModel.version) {
+                    VersionBadge(note: note).padding(.leading, 20)
+                }
             }
         }
         .foregroundStyle(peer.online ? Color.primary : Color.secondary)
@@ -414,25 +451,27 @@ struct VolumeControl: View {
             Button {
                 model.setMuted(peer.id, !peer.muted)
             } label: {
+                // Fixed width: the muted and unmuted symbols differ in width.
                 Image(systemName: peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(.secondary)
+                    .frame(width: 20, alignment: .center)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
-            if showSlider {
-                Slider(value: Binding(get: { dragging.value ?? (peer.muted ? 0 : Double(peer.gain)) },
-                                      set: { v in
-                                          dragging.value = v
-                                          if peer.muted { model.setMuted(peer.id, false) }
-                                          model.setGain(peer.id, Float(v))
-                                      }),
-                       in: 0...2,
-                       onEditingChanged: { editing in if !editing { dragging.value = nil } })
-                    .controlSize(.mini)
-                    .frame(width: 64)
-                    .opacity(peer.muted ? 0.5 : 1)
-                    .help(L("音量", "Volume"))
-            }
+            Slider(value: Binding(get: { dragging.value ?? (peer.muted ? 0 : Double(peer.gain)) },
+                                  set: { v in
+                                      dragging.value = v
+                                      if peer.muted { model.setMuted(peer.id, false) }
+                                      model.setGain(peer.id, Float(v))
+                                  }),
+                   in: 0...2,
+                   onEditingChanged: { editing in if !editing { dragging.value = nil } })
+                .controlSize(.mini)
+                .frame(width: 64)
+                .opacity(showSlider ? (peer.muted ? 0.5 : 1) : 0)
+                .allowsHitTesting(showSlider)
+                .help(L("音量", "Volume"))
         }
     }
 }
@@ -748,6 +787,7 @@ struct VersionBadge: View {
     var body: some View {
         Label(note, systemImage: "arrow.triangle.2.circlepath")
             .font(.caption2)
+            .lineLimit(1)
             .foregroundStyle(.orange)
             .help(L("两台 Mac 的 Telemic 版本不同，建议都更新到最新版", "The two Macs run different Telemic versions; update both to the latest"))
     }
