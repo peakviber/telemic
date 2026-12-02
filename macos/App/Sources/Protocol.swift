@@ -24,6 +24,9 @@ enum Wire {
     static let magic = Data("RMC2".utf8)
     static let defaultPort: UInt16 = 47810
     static let driverPort: UInt16 = 47811
+    /// A receiver listens on the first free one of these (47811 is the local driver port);
+    /// senders look for receivers on all of them.
+    static let receiverPorts: [UInt16] = [defaultPort] + Array(47812...47819)
 
     /// ping/pong (v0.4+): sender → receiver → sender, echoing an 8-byte timestamp for round-trip time.
     enum Kind: UInt8 { case hello = 1, status = 2, audio = 3, discover = 4, announce = 5, audioRed = 6, ping = 7, pong = 8, version = 9 }
@@ -270,11 +273,15 @@ enum Identity {
 
     /// Developer ID builds (stable code signature) keep the key in the Keychain; ad-hoc builds
     /// keep it as a 0600 file in Application Support, because their signature changes with every
-    /// build and the Keychain would ask for permission after each update.
+    /// build and the Keychain would ask for the password after each one ("Always Allow" only
+    /// covers that one build).
     /// An existing file key is moved into the Keychain once; the identity never changes.
     static let privateKey: Curve25519.KeyAgreement.PrivateKey = {
-        // The self-test (also run in CI) uses a throwaway key and never touches the Keychain.
-        if CommandLine.arguments.contains("--selftest") { return Curve25519.KeyAgreement.PrivateKey() }
+        // Only the app is this Mac's identity. The unit tests (a bare binary, no bundle) and the
+        // self-test (also run in CI) use a throwaway key: no Keychain, no key file.
+        if Bundle.main.bundleIdentifier == nil || CommandLine.arguments.contains("--selftest") {
+            return Curve25519.KeyAgreement.PrivateKey()
+        }
         let url = directory.appendingPathComponent("identity.key")
         let fileKey = (try? Data(contentsOf: url)).flatMap { try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: $0) }
         if Signing.teamID != nil {
@@ -296,8 +303,10 @@ enum Identity {
         }
         if let key = fileKey { return key }
         // A Developer ID build may have moved the key into the Keychain; reuse it rather than
-        // silently becoming a new device (macOS may ask once to allow this build).
+        // silently becoming a new device. macOS asks for the password to allow this, so keep a
+        // file copy: the next ad-hoc builds read that and never ask again.
         if let raw = Keychain.read() ?? Keychain.adoptLegacy(), let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw) {
+            FileManager.default.createFile(atPath: url.path, contents: raw, attributes: [.posixPermissions: 0o600])
             return key
         }
         let key = Curve25519.KeyAgreement.PrivateKey()

@@ -4,7 +4,9 @@ import IOKit.pwr_mgt
 
 /// Host side: accepts senders, decrypts and decodes their audio, plays the
 /// selected one, and hands PCM to the Telemic driver over loopback.
-final class ReceiverEngine {
+final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
+    /// `denied` is only read from settings written before 0.8 (and dropped): since then
+    /// "Deny" turns down the one request and nothing is remembered.
     enum Approval: String, Codable { case approved, denied }
 
     struct PeerView: Identifiable, Equatable {
@@ -29,6 +31,8 @@ final class ReceiverEngine {
         var error: String?
         var port: UInt16 = Wire.defaultPort
         var selected: UUID?
+        var stopped = false          // the user pressed "Stop receiving"; nothing is picked automatically
+        var actions = 0              // user actions handled so far (the app drops snapshots older than its last one)
         var tailnetOnly = false
         var peers: [PeerView] = []
     }
@@ -75,13 +79,17 @@ final class ReceiverEngine {
 
         init(id: UUID, endpoint: sockaddr_in) { self.id = id; self.endpoint = endpoint }
 
+        /// Said hello since this engine started (a remembered sender hasn't yet, so it has no address).
+        var heard: Bool { !salt.isEmpty }
+
         func resetStream() {
             jitter.reset()
             playout.reset()
         }
     }
 
-    private let port: UInt16
+    private let preferredPort: UInt16
+    private var port: UInt16
     private let autoApprove: Bool
     private let feedsDriver: Bool
     private let defaults: UserDefaults
@@ -98,20 +106,28 @@ final class ReceiverEngine {
     private var sleepAssertion: IOPMAssertionID = 0
     private var bindError: String?
     private var helloLimiter = RateLimiter(perSecond: 5, burst: 10)
+    /// Sessions (by salt) the user just turned down: they get "denied" back instead of
+    /// showing up as a new request while the sender hasn't stopped asking yet.
+    private var rejected: [Data: Date] = [:]
     private var discoverLimiter = RateLimiter(perSecond: 2, burst: 4)
     private static let maxPending = 10
 
     // Persisted settings.
     private var approvals: [String: Approval]           // by base64 public key
+    /// The approved senders' names, keys and versions, as last saved, so the list shows them
+    /// (offline, with any version note) from the start instead of only after their next hello.
+    private var remembered: [String: [String: String]]  // by sender ID
     private var muted: Set<UUID>
     private var gains: [UUID: Float]
     private var aliases: [UUID: String]
     private var selected: UUID?
+    private var stopped: Bool
     private var tailnetOnly: Bool
 
     /// `autoApprove` is the self-test mode: it starts from clean settings and keeps
     /// audio away from the real Telemic driver, so a test never disturbs a live microphone.
     init(port: UInt16 = Wire.defaultPort, autoApprove: Bool = false) {
+        self.preferredPort = port
         self.port = port
         self.autoApprove = autoApprove
         feedsDriver = !autoApprove
@@ -124,6 +140,7 @@ final class ReceiverEngine {
         let d = defaults
         approvals = (d.dictionary(forKey: "receiver.approvals") as? [String: String] ?? [:])
             .compactMapValues(Approval.init(rawValue:))
+            .filter { $0.value == .approved }      // no more remembered denials (0.8)
         muted = Set((d.stringArray(forKey: "receiver.muted") ?? []).compactMap(UUID.init(uuidString:)))
         gains = Dictionary(uniqueKeysWithValues: (d.dictionary(forKey: "receiver.gains") as? [String: Double] ?? [:])
             .compactMap { k, v in UUID(uuidString: k).map { ($0, Float(v)) } })
@@ -131,22 +148,48 @@ final class ReceiverEngine {
             .compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
         d.removeObject(forKey: "receiver.mode")   // "Mix all" was removed in 0.7.1
         selected = d.string(forKey: "receiver.selected").flatMap(UUID.init(uuidString:))
+        stopped = d.bool(forKey: "receiver.stopped")
         tailnetOnly = d.bool(forKey: "receiver.tailnetOnly")
+        remembered = d.dictionary(forKey: "receiver.senders") as? [String: [String: String]] ?? [:]
+        for (idString, r) in remembered {
+            guard let id = UUID(uuidString: idString), let name = r["name"], let key = r["key"],
+                  approvals[key] == .approved, let publicKey = Data(base64Encoded: key) else { continue }
+            let p = Peer(id: id, endpoint: sockaddr_in())
+            p.name = name
+            p.publicKey = publicKey
+            p.version = r["version"]
+            peers[id] = p
+        }
     }
+
+    /// The structural state right now, before the first update arrives.
+    var currentSnapshot: Snapshot { q.sync { snapshot() } }
 
     // MARK: Lifecycle
 
     func start() {
         q.async { [self] in
-            let s = UDPSocket()
-            if let err = s.bind(port: port) {
-                bindError = L("端口 \(port) 无法监听：\(err)", "Can't listen on port \(port): \(err)")
-                Log.info("receiver bind failed: \(err)")
-                s.close()
-            } else {
+            // The usual port first; if something else holds it, the next free one of the range
+            // (senders search all of them). Only when every one is taken is there an error.
+            let candidates = preferredPort == Wire.defaultPort ? Wire.receiverPorts : [preferredPort]
+            var firstError: String?
+            for candidate in candidates {
+                let s = UDPSocket()
+                if let err = s.bind(port: candidate) {
+                    firstError = firstError ?? err
+                    Log.info("receiver bind \(candidate) failed: \(err)")
+                    s.close()
+                    continue
+                }
+                port = candidate
                 socket = s
                 s.startReceiving { [weak self] data, from in self?.q.async { self?.handle(data, from) } }
-                Log.info("receiver listening on \(port)")
+                Log.info("receiver listening on \(candidate)")
+                break
+            }
+            if socket == nil {
+                let err = firstError ?? "?"
+                bindError = L("端口 \(preferredPort) 无法监听：\(err)", "Can't listen on port \(preferredPort): \(err)")
             }
 
             clockStart = DispatchTime.now().uptimeNanoseconds
@@ -172,6 +215,7 @@ final class ReceiverEngine {
 
     func stop() {
         q.sync {
+            onUpdate = nil; onLive = nil; onPending = nil
             mixTimer?.cancel(); mixTimer = nil
             uiTimer?.cancel(); uiTimer = nil
             socket?.close(); socket = nil
@@ -181,41 +225,73 @@ final class ReceiverEngine {
 
     // MARK: User actions
 
-    func decide(_ id: UUID, approve: Bool) {
+    private var actions = 0
+
+    /// Runs a user action on the engine queue, then publishes right away instead of on the
+    /// next 100 ms tick, and counts it so the app can tell which snapshots already include it.
+    private func userAction(_ body: @escaping () -> Void) {
         q.async { [self] in
+            body()
+            actions += 1
+            publish(meters: false)
+        }
+    }
+
+    /// Allow remembers the sender. Deny turns down this one request: the sender is told,
+    /// the request disappears, and nothing is remembered, so it can ask again later.
+    func decide(_ id: UUID, approve: Bool) {
+        userAction { [self] in
             guard let p = peers[id] else { return }
-            approvals[p.publicKey.base64EncodedString()] = approve ? .approved : .denied
-            saveApprovals()
             Log.info("\(approve ? "approved" : "denied") \(p.name) (\(Crypto.fingerprint(p.publicKey)))")
-            if approve, selected == nil { setSelected(id) }
+            guard approve else {
+                rejected[p.salt] = Date()
+                sendStatus(.denied, to: p.endpoint)
+                peers[id] = nil
+                return
+            }
+            approvals[p.publicKey.base64EncodedString()] = .approved
+            saveApprovals()
+            saveRemembered()
+            if selected == nil, !stopped { setSelected(id) }
             reply(to: p)
         }
     }
 
     /// Removes a sender and its approval; it will have to ask again.
     func forget(_ id: UUID) {
-        q.async { [self] in
+        userAction { [self] in
             guard let p = peers[id] else { return }
             approvals[p.publicKey.base64EncodedString()] = nil
             saveApprovals()
             peers[id] = nil
             aliases[id] = nil
             gains[id] = nil
-            saveAliases(); saveGains()
+            saveAliases(); saveGains(); saveRemembered()
             if selected == id { setSelected(nil) }
             Log.info("forgot \(p.name)")
         }
     }
 
     func select(_ id: UUID) {
-        q.async { [self] in
+        userAction { [self] in
+            setStopped(false)
             setSelected(id)
             peers.values.forEach { reply(to: $0) }
         }
     }
 
+    /// Listen to nobody until the user picks a sender again.
+    func stopReceiving() {
+        userAction { [self] in
+            setStopped(true)
+            setSelected(nil)
+            peers.values.forEach { reply(to: $0) }
+            Log.info("stopped receiving")
+        }
+    }
+
     func setMuted(_ id: UUID, _ on: Bool) {
-        q.async { [self] in
+        userAction { [self] in
             if on { muted.insert(id) } else { muted.remove(id) }
             defaults.set(muted.map(\.uuidString), forKey: "receiver.muted")
             if let p = peers[id] { reply(to: p) }
@@ -223,14 +299,14 @@ final class ReceiverEngine {
     }
 
     func setGain(_ id: UUID, _ g: Float) {
-        q.async { [self] in
+        userAction { [self] in
             gains[id] = abs(g - 1) < 0.01 ? nil : max(0, min(2, g))
             saveGains()
         }
     }
 
     func rename(_ id: UUID, to name: String?) {
-        q.async { [self] in
+        userAction { [self] in
             let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
             aliases[id] = (trimmed?.isEmpty ?? true) ? nil : trimmed
             saveAliases()
@@ -238,7 +314,7 @@ final class ReceiverEngine {
     }
 
     func setTailnetOnly(_ on: Bool) {
-        q.async { [self] in
+        userAction { [self] in
             tailnetOnly = on
             defaults.set(on, forKey: "receiver.tailnetOnly")
         }
@@ -260,6 +336,7 @@ final class ReceiverEngine {
             guard let v = Wire.parseVersion(data), let p = peers[v.id],
                   p.endpoint.sin_addr.s_addr == from.sin_addr.s_addr else { return }
             p.version = v.version
+            if approval(of: p) == .approved { saveRemembered() }
             socket?.send(Wire.version(id: UUID(uuid: UUID_NULL), AppVersion.current), to: from)
         case .discover:
             guard discoverLimiter.allow(from.ipv4) else { return }
@@ -271,6 +348,11 @@ final class ReceiverEngine {
     private func handleHello(_ h: Wire.Hello, _ from: sockaddr_in) {
         guard h.publicKey.count == 32, h.salt.count == 16 else { return }
         let known = approvals[h.publicKey.base64EncodedString()] == .approved
+        rejected = rejected.filter { Date().timeIntervalSince($0.value) < 60 }
+        if !known, rejected[h.salt] != nil {
+            if helloLimiter.allow(from.ipv4) { sendStatus(.denied, to: from) }
+            return
+        }
         // Unknown, pending or denied senders are rate-limited, and the pending list is capped.
         if !known {
             guard helloLimiter.allow(from.ipv4) else { return }
@@ -300,7 +382,10 @@ final class ReceiverEngine {
             let cb = onPending, id = p.id, name = h.name, fp = Crypto.fingerprint(h.publicKey)
             DispatchQueue.main.async { cb?(id, name, fp) }
         }
-        if selected == nil, approval(of: p) == .approved { setSelected(p.id) }
+        if approval(of: p) == .approved {
+            saveRemembered()     // also picks up senders approved before 0.8, and new names
+            if selected == nil, !stopped { setSelected(p.id) }
+        }
         reply(to: p)
     }
 
@@ -341,13 +426,18 @@ final class ReceiverEngine {
     }
 
     private func reply(to p: Peer) {
+        guard p.heard else { return }     // remembered, but no address yet this time
         let state: Wire.LinkState
         switch approval(of: p) {
         case nil: state = .pending
         case .denied: state = .denied
         case .approved: state = isAudible(p) ? .active : .standby
         }
-        socket?.send(Wire.Status(publicKey: Identity.publicKey, state: state, name: Identity.name).encode(), to: p.endpoint)
+        sendStatus(state, to: p.endpoint)
+    }
+
+    private func sendStatus(_ state: Wire.LinkState, to addr: sockaddr_in) {
+        socket?.send(Wire.Status(publicKey: Identity.publicKey, state: state, name: Identity.name).encode(), to: addr)
     }
 
     // MARK: Mixing
@@ -364,7 +454,8 @@ final class ReceiverEngine {
         var sources = 0
         var boosted = false
         for p in peers.values where isAudible(p) && isOnline(p) {
-            let g = gains[p.id] ?? 1
+            // A muted sender stays selected (and keeps its "being heard" link); it's just silent.
+            let g: Float = muted.contains(p.id) ? 0 : (gains[p.id] ?? 1)
             if p.playout.read(n, into: &mix, gain: g) {
                 sources += 1
                 if g > 1 { boosted = true }
@@ -417,9 +508,9 @@ final class ReceiverEngine {
         peers.values.contains { $0.endpoint.ipv4 == from.ipv4 && $0.endpoint.sin_port == from.sin_port && approval(of: $0) == .approved }
     }
 
+    /// The selected, approved sender. Muting doesn't change this; it only sets its volume to 0.
     private func isAudible(_ p: Peer) -> Bool {
-        guard approval(of: p) == .approved, !muted.contains(p.id) else { return false }
-        return selected == p.id
+        approval(of: p) == .approved && selected == p.id
     }
 
     private func setSelected(_ id: UUID?) {
@@ -427,7 +518,23 @@ final class ReceiverEngine {
         defaults.set(id?.uuidString, forKey: "receiver.selected")
     }
 
+    private func setStopped(_ on: Bool) {
+        stopped = on
+        defaults.set(on, forKey: "receiver.stopped")
+    }
+
     private func saveApprovals() { defaults.set(approvals.mapValues(\.rawValue), forKey: "receiver.approvals") }
+    /// Writes only when something changed: it runs on every hello from an approved sender.
+    private func saveRemembered() {
+        let now = Dictionary(uniqueKeysWithValues: peers.values.filter { approval(of: $0) == .approved }.map { p -> (String, [String: String]) in
+            var r = ["name": p.name, "key": p.publicKey.base64EncodedString()]
+            r["version"] = p.version
+            return (p.id.uuidString, r)
+        })
+        guard now != remembered else { return }
+        remembered = now
+        defaults.set(now, forKey: "receiver.senders")
+    }
     private func saveGains() {
         defaults.set(Dictionary(uniqueKeysWithValues: gains.map { ($0.key.uuidString, Double($0.value)) }), forKey: "receiver.gains")
     }
@@ -435,11 +542,12 @@ final class ReceiverEngine {
         defaults.set(Dictionary(uniqueKeysWithValues: aliases.map { ($0.key.uuidString, $0.value) }), forKey: "receiver.aliases")
     }
 
-    /// If the selected sender has been gone for a few seconds and another
+    /// If the selected sender has been gone for a few seconds (or none is selected) and another
     /// approved, unmuted sender is online, listen to that one instead, so the microphone
     /// doesn't go silent when you move to another Mac. No switching back when the old one
-    /// returns; the user can still pick any sender by hand.
+    /// returns; the user can still pick any sender by hand. Never after "Stop receiving".
     private func failOver() {
+        guard !stopped else { return }
         let goneSince = selected.flatMap { peers[$0] }.map { max($0.lastSeen, startedAt) } ?? startedAt
         guard Date().timeIntervalSince(goneSince) > Self.failOverAfter else { return }
         let candidates = peers.values.filter { approval(of: $0) == .approved && !muted.contains($0.id) && isOnline($0) && $0.id != selected }
@@ -450,40 +558,53 @@ final class ReceiverEngine {
     }
     static let failOverAfter: TimeInterval = 5
 
-    private func publish() {
+    /// `meters: false` (right after a user action) sends only the structural snapshot, so the
+    /// level peaks keep their usual 100 ms window.
+    private func publish(meters: Bool = true) {
         failOver()
         // Drop senders that have been gone for a minute and were never approved.
         peers = peers.filter { approval(of: $0.value) != nil || Date().timeIntervalSince($0.value.lastSeen) < 60 }
+        let s = snapshot()
+
+        var live: Live?
+        if meters {
+            var l = Live()
+            for p in peers.values {
+                l.levels[p.id] = Audio.meter(p.peak)
+                if isAudible(p), isOnline(p), !p.playout.prebuffering { l.bufferMs[p.id] = p.playout.count / 48 }
+                if let stats = lossStats(p) { l.loss[p.id] = Loss(network: stats.0, residual: stats.1) }
+                p.peak = 0
+            }
+            l.receiving = peers.values.contains { isAudible($0) && Date().timeIntervalSince($0.lastAudio) < 0.5 }
+            live = l
+        }
+
+        let cb = onUpdate, liveCb = onLive
+        DispatchQueue.main.async {
+            cb?(s)
+            if let live { liveCb?(live) }
+        }
+    }
+
+    private func snapshot() -> Snapshot {
         var s = Snapshot()
         s.listening = socket != nil
         s.error = bindError
         s.port = port
         s.selected = selected
+        s.stopped = stopped
+        s.actions = actions
         s.tailnetOnly = tailnetOnly
+        // The endpoint string changes when a sender's port changes; that's rare, fine to publish.
         s.peers = peers.values
             .map { p in
                 PeerView(id: p.id, name: p.name, alias: aliases[p.id], fingerprint: Crypto.fingerprint(p.publicKey),
-                         endpoint: Endpoint(p.endpoint).description, approval: approval(of: p),
+                         endpoint: p.heard ? Endpoint(p.endpoint).description : "", approval: approval(of: p),
                          online: isOnline(p), audible: isAudible(p), muted: muted.contains(p.id),
                          gain: gains[p.id] ?? 1,
                          version: p.version.map { .known($0) } ?? (p.hellos >= 3 ? .legacy : .unknown))
             }
             .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
-
-        var live = Live()
-        for p in peers.values {
-            live.levels[p.id] = Audio.meter(p.peak)
-            if isAudible(p), isOnline(p), !p.playout.prebuffering { live.bufferMs[p.id] = p.playout.count / 48 }
-            if let l = lossStats(p) { live.loss[p.id] = Loss(network: l.0, residual: l.1) }
-            p.peak = 0
-        }
-        live.receiving = peers.values.contains { isAudible($0) && Date().timeIntervalSince($0.lastAudio) < 0.5 }
-
-        // The endpoint string changes when a sender's port changes; that's rare, fine to publish.
-        let cb = onUpdate, liveCb = onLive
-        DispatchQueue.main.async {
-            cb?(s)
-            liveCb?(live)
-        }
+        return s
     }
 }

@@ -14,7 +14,7 @@ mkdir -p "$DRV/Contents/MacOS" "$OUT"
 cp Driver/Info.plist "$DRV/Contents/Info.plist"
 
 clang -O2 -Wall -Wextra -std=c11 -arch arm64 -arch x86_64 \
-  -mmacosx-version-min=13.0 -fvisibility=hidden -bundle \
+  -mmacosx-version-min=26.0 -fvisibility=hidden -bundle \
   -framework CoreAudio -framework CoreFoundation \
   -o "$DRV/Contents/MacOS/Telemic" Driver/TelemicDriver.c
 

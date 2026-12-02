@@ -138,8 +138,9 @@ jobs:
           gh release upload "$TAG" "dist/Telemic-$VERSION.dmg" dist/Telemic.dmg dist/appcast.xml --clobber
 
       # Point the Homebrew cask (brew install --cask peakviber/tap/telemic) at the DMG just
-      # uploaded. Also runs on a rebuild, since re-notarizing changes the DMG's checksum, but only
-      # for the latest release, so rebuilding an old tag never moves the cask backwards.
+      # uploaded, and give it the app's minimum macOS. Also runs on a rebuild, since re-notarizing
+      # changes the DMG's checksum, but only for the latest release, so rebuilding an old tag never
+      # moves the cask backwards.
       - name: Bump Homebrew cask
         env:
           GH_TOKEN: ${{ github.token }}
@@ -149,14 +150,21 @@ jobs:
           LATEST=$(gh release view --json tagName --jq .tagName)
           [ "$TAG" = "$LATEST" ] || { echo "$TAG is not the latest release ($LATEST); cask not bumped"; exit 0; }
           SHA=$(shasum -a 256 "dist/Telemic-$VERSION.dmg" | cut -d' ' -f1)
+          MIN=$(plutil -extract LSMinimumSystemVersion raw App/Info.plist)
+          case "${MIN%%.*}" in
+            13) MACOS=ventura ;; 14) MACOS=sonoma ;; 15) MACOS=sequoia ;; 26) MACOS=tahoe ;;
+            *) echo "No Homebrew name for macOS $MIN; add it here"; exit 1 ;;
+          esac
           TAP="$RUNNER_TEMP/homebrew-tap"
           (umask 077; printf '%s\n' "$TAP_DEPLOY_KEY" > "$RUNNER_TEMP/tap_deploy_key")
           gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/github_known_hosts"
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/github_known_hosts"
           git clone --depth 1 git@github.com:peakviber/homebrew-tap.git "$TAP"
           cd "$TAP"
-          sed -i '' -E "s/^  version \".*\"$/  version \"$VERSION\"/; s/^  sha256 \".*\"$/  sha256 \"$SHA\"/" Casks/telemic.rb
+          sed -i '' -E -e "s/^  version \".*\"$/  version \"$VERSION\"/; s/^  sha256 \".*\"$/  sha256 \"$SHA\"/" \
+            -e "s/^  depends_on macos: .*$/  depends_on macos: \">= :$MACOS\"/" Casks/telemic.rb
           grep -q "^  version \"$VERSION\"$" Casks/telemic.rb && grep -q "^  sha256 \"$SHA\"$" Casks/telemic.rb \
+            && grep -q "^  depends_on macos: \">= :$MACOS\"$" Casks/telemic.rb \
             || { echo "Could not update Casks/telemic.rb"; exit 1; }
           if git diff --quiet; then echo "Cask already at $VERSION ($SHA)"; exit 0; fi
           git -c user.name="github-actions[bot]" \

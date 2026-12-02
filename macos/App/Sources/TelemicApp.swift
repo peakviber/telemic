@@ -2,21 +2,21 @@ import SwiftUI
 
 @main
 struct TelemicApp: App {
-    @StateObject private var model: AppModel
+    @State private var model: AppModel
 
     init() {
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
+        if SingleInstance.handOffToRunningCopy() { exit(0) }
         LegacyMigration.run()
-        _model = StateObject(wrappedValue: AppModel())
+        _model = State(initialValue: AppModel())
     }
 
     var body: some Scene {
         MenuBarExtra {
             MenuView()
-                .environmentObject(model)
-                .environmentObject(model.live)
+                .environment(model)
         } label: {
-            MenuBarLabel(model: model, live: model.live)
+            MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
     }
@@ -71,6 +71,16 @@ enum SelfTest {
         }
         say("ok   versions exchanged both ways (\(AppVersion.current), no mismatch note)")
 
+        // An approved sender is remembered, so the list shows it before its next hello.
+        let testDefaults = UserDefaults(suiteName: "com.peakviber.telemic.selftest")!
+        func remembered() -> [String: String]? {
+            (testDefaults.dictionary(forKey: "receiver.senders") as? [String: [String: String]])?[Identity.deviceID.uuidString]
+        }
+        guard remembered()?["key"] == Identity.publicKey.base64EncodedString(), remembered()?["version"] == AppVersion.current else {
+            say("FAIL approved sender not remembered: \(remembered() ?? [:])"); return 1
+        }
+        say("ok   approved sender remembered, with its version")
+
         // Stream 2 s of 440 Hz in real time.
         snapshotChanges = 0
         var phase = 0.0
@@ -118,6 +128,8 @@ enum SelfTest {
         // Clean up the selftest's approval so it doesn't show in the real receiver list.
         if let id = peer?.id { receiver.forget(id) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        guard remembered() == nil else { say("FAIL removed sender still remembered"); return 1 }
+        say("ok   removed sender forgotten")
         receiver.stop()
         sender.stop()
         say("PASS")

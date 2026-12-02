@@ -8,7 +8,7 @@
 
 ## Install
 
-On **both** Macs (macOS 13+, Apple silicon or Intel):
+On **both** Macs (macOS 26+, Apple silicon or Intel):
 
 ```bash
 brew install --cask peakviber/tap/telemic

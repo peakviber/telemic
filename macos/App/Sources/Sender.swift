@@ -5,14 +5,13 @@ import Foundation
 import Network
 
 /// Client side: captures a microphone, encrypts Opus frames, and sends them to one receiver.
-final class SenderEngine {
+final class SenderEngine: @unchecked Sendable {   // state lives on `q`
     enum Link: Equatable {
         case noTarget
         case connecting          // no answer yet
         case pending             // receiver's user hasn't approved us
         case active              // being heard
         case standby             // approved, receiver is listening to another Mac
-        case denied
         case keyChanged          // receiver's key differs from the one we trusted
     }
 
@@ -34,13 +33,13 @@ final class SenderEngine {
         var receiverVersion: Wire.PeerVersion = .unknown
         var fingerprint: String?
         var link: Link = .noTarget
-        var sending = false          // microphone on (switch or push-to-talk)
-        var switchOn = false         // the persistent switch only
-        var pushToTalk = false
+        var hadContact = false       // this session got an answer before (so "connecting" means "retrying")
+        var deniedBy: String?        // the receiver that just turned us down (shown once on the picker)
+        var actions = 0              // user actions handled so far (the app drops snapshots older than its last one)
+        var sending = false          // microphone switch on
         var warning: String?
         var micDenied = false
         var inputUID: String?
-        var voiceProcessing = false
         var discovered: [Discovered] = []
         var discovering = false
         var saved: [Saved] = []
@@ -79,6 +78,7 @@ final class SenderEngine {
     private var pending: [Float] = []
     private var peak: Float = 0
     private var warning: String?
+    private var deniedBy: String?
     private var micDenied = false
     private var discovered: [String: Discovered] = [:]
     private var discovering = false
@@ -91,25 +91,23 @@ final class SenderEngine {
     private var engine: AVAudioEngine?
     private var converter: AVAudioConverter?
     private var switchOn = false
-    private var pttActive = false
     private var lastCaptureRestart = Date.distantPast
     private var configObserver: NSObjectProtocol?
 
     // Persisted settings.
     private var inputUID: String?
-    private var voiceProcessing: Bool
     private var saved: [Saved]
     /// Receiver public keys we trust, by endpoint (trust on first use).
     private var pins: [String: String]
 
-    private var wantsCapture: Bool { switchOn || pttActive }
+    private var wantsCapture: Bool { switchOn }
 
     init() {
         let d = UserDefaults.standard
         pins = d.dictionary(forKey: "sender.pins") as? [String: String] ?? [:]
         inputUID = d.string(forKey: "sender.inputUID")
         switchOn = d.bool(forKey: "sender.sending")
-        voiceProcessing = d.bool(forKey: "sender.voiceProcessing")
+        d.removeObject(forKey: "sender.voiceProcessing")      // voice enhancement was removed in 0.8
         saved = (d.data(forKey: "sender.saved")).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
         if let t = d.string(forKey: "sender.target").flatMap(Endpoint.parse) { setTargetLocked(t) }
     }
@@ -159,6 +157,7 @@ final class SenderEngine {
     func stop() {
         if let o = wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); wakeObserver = nil }
         q.sync {
+            onUpdate = nil; onLive = nil
             pathMonitor?.cancel(); pathMonitor = nil
             heartbeat?.cancel(); heartbeat = nil
             ui?.cancel(); ui = nil
@@ -169,8 +168,21 @@ final class SenderEngine {
 
     // MARK: User actions
 
-    func setTarget(_ e: Endpoint?) {
+    private var actions = 0
+
+    /// Runs a user action on the engine queue, then publishes right away instead of on the
+    /// next 100 ms tick, and counts it so the app can tell which snapshots already include it.
+    private func userAction(_ body: @escaping () -> Void) {
         q.async { [self] in
+            body()
+            actions += 1
+            publish(meters: false)
+        }
+    }
+
+    func setTarget(_ e: Endpoint?) {
+        userAction { [self] in
+            deniedBy = nil
             setTargetLocked(e)
             UserDefaults.standard.set(e?.description, forKey: "sender.target")
             Log.info("target \(e?.description ?? "none")")
@@ -179,47 +191,38 @@ final class SenderEngine {
     }
 
     func setSending(_ on: Bool) {
-        q.async { [self] in
+        userAction { [self] in
             switchOn = on
             UserDefaults.standard.set(on, forKey: "sender.sending")
             updateCapture()
         }
     }
 
-    /// Hold-to-talk: the microphone is on only while `down` is true (unless the switch is on).
-    func setPushToTalk(_ down: Bool) {
-        q.async { [self] in
-            pttActive = down
-            updateCapture()
-        }
-    }
-
     func setInput(uid: String?) {
-        q.async { [self] in
+        userAction { [self] in
             inputUID = uid
             UserDefaults.standard.set(uid, forKey: "sender.inputUID")
             if engine != nil { stopCapture(); startCapture() }
         }
     }
 
-    func setVoiceProcessing(_ on: Bool) {
-        q.async { [self] in
-            voiceProcessing = on
-            UserDefaults.standard.set(on, forKey: "sender.voiceProcessing")
-            if engine != nil { stopCapture(); startCapture() }
+    func removeSaved(_ e: Endpoint) {
+        userAction { [self] in
+            saved.removeAll { $0.endpoint == e }
+            saveSaved()
         }
     }
 
-    func removeSaved(_ e: Endpoint) {
-        q.async { [self] in
-            saved.removeAll { $0.endpoint == e }
+    func clearSaved() {
+        userAction { [self] in
+            saved.removeAll()
             saveSaved()
         }
     }
 
     /// The receiver's key changed (reinstalled, or someone else answering). Accept the new one.
     func trustNewKey() {
-        q.async { [self] in
+        userAction { [self] in
             guard let t = target else { return }
             pins[t.description] = nil
             UserDefaults.standard.set(pins, forKey: "sender.pins")
@@ -231,19 +234,25 @@ final class SenderEngine {
         }
     }
 
-    /// Looks for receivers on the Tailnet and the local network.
+    /// Looks for receivers on the Tailnet and the local network, on every port a receiver may use.
     func discover() {
-        q.async { [self] in
+        userAction { [self] in
             discovering = true
             discovered.removeAll()
-            let peers = Tailnet.peers().filter { $0.online && $0.os == "macOS" }
-            for p in peers {
-                if let a = Endpoint(host: p.ip, port: Wire.defaultPort).resolve() { socket.send(Wire.discover(), to: a) }
+            // Asking Tailscale for its peers can take a moment (it may run the CLI), so do it
+            // off the engine queue: connecting or switching the mic shouldn't wait for it.
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let hosts = Tailnet.peers().filter { $0.online && $0.os == "macOS" }.map(\.ip) + ["255.255.255.255"]
+                self?.q.async {
+                    guard let self else { return }
+                    for host in hosts {
+                        for port in Wire.receiverPorts {
+                            if let a = Endpoint(host: host, port: port).resolve() { self.socket.send(Wire.discover(), to: a) }
+                        }
+                    }
+                    self.q.asyncAfter(deadline: .now() + 2) { [weak self] in self?.discovering = false }
+                }
             }
-            if let b = Endpoint(host: "255.255.255.255", port: Wire.defaultPort).resolve() {
-                socket.send(Wire.discover(), to: b)
-            }
-            q.asyncAfter(deadline: .now() + 2) { [weak self] in self?.discovering = false }
         }
     }
 
@@ -256,7 +265,8 @@ final class SenderEngine {
         salt = Crypto.randomSalt()     // new session
         key = nil
         receiverKey = nil
-        receiverName = nil
+        // Until it answers, call it by the name we already know (same as the app shows).
+        receiverName = e.flatMap { t in saved.first { $0.endpoint == t }?.name ?? discovered[t.description]?.name }
         receiverVersion = nil
         statuses = 0
         rttMs = nil
@@ -341,7 +351,13 @@ final class SenderEngine {
             case .pending: newLink = .pending
             case .active: newLink = .active
             case .standby: newLink = .standby
-            case .denied: newLink = .denied
+            case .denied:
+                // Turned down this time: stop asking and go back to the picker with a note.
+                Log.info("denied by \(t)")
+                deniedBy = s.name
+                setTargetLocked(nil)
+                UserDefaults.standard.set(nil as String?, forKey: "sender.target")
+                return
             }
             if newLink != link { Log.info("link \(t): \(newLink)") }
             link = newLink
@@ -391,30 +407,17 @@ final class SenderEngine {
             micDenied = false
         }
 
-        if voiceProcessing, startEngine(voiceProcessing: true) { return }
-        if voiceProcessing {
-            warning = L("语音增强无法启用，已改用原始麦克风", "Voice enhancement unavailable; using the raw microphone")
-        }
-        _ = startEngine(voiceProcessing: false)
+        _ = startEngine()
     }
 
     /// Returns true when the engine is running.
-    private func startEngine(voiceProcessing vp: Bool) -> Bool {
+    private func startEngine() -> Bool {
         let e = AVAudioEngine()
         let input = e.inputNode
         if let uid = inputUID, let dev = AudioDevices.deviceID(uid: uid), let unit = input.audioUnit {
             var id = dev
             AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                  &id, UInt32(MemoryLayout<AudioObjectID>.size))
-        }
-        if vp {
-            // Apple's voice processing: noise suppression, echo cancellation, automatic gain.
-            do { try input.setVoiceProcessingEnabled(true) } catch { Log.info("voice processing: \(error)"); return false }
-            if #available(macOS 14.0, *) {
-                // Don't turn down other apps' audio while we capture.
-                input.voiceProcessingOtherAudioDuckingConfiguration =
-                    AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
-            }
         }
         let hw = input.inputFormat(forBus: 0)
         guard hw.channelCount > 0, hw.sampleRate > 0, let conv = AVAudioConverter(from: hw, to: Audio.pcmFormat) else {
@@ -447,12 +450,12 @@ final class SenderEngine {
             input.removeTap(onBus: 0)
             converter = nil
             warning = L("无法启动麦克风：", "Can't start the microphone: ") + error.localizedDescription
-            Log.info("engine start failed (vp=\(vp)): \(error)")
+            Log.info("engine start failed: \(error)")
             return false
         }
         engine = e
-        if vp == voiceProcessing { warning = nil }     // keep the "fell back" warning otherwise
-        Log.info("capture started (\(hw.sampleRate) Hz, \(hw.channelCount) ch, voice processing \(vp))")
+        warning = nil
+        Log.info("capture started (\(hw.sampleRate) Hz, \(hw.channelCount) ch)")
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { [weak self] _ in
             // Device added/removed or format changed: rebuild the chain.
@@ -504,29 +507,42 @@ final class SenderEngine {
     var currentLink: Link { q.sync { link } }
     var currentRTT: Int? { q.sync { rttMs } }
 
-    private func publish() {
+    /// `meters: false` (right after a user action) sends only the structural snapshot, so the
+    /// level peak keeps its usual 100 ms window.
+    private func publish(meters: Bool = true) {
+        let s = snapshot()
+        var live: Live?
+        if meters {
+            live = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
+            peak = 0
+        }
+        let cb = onUpdate, liveCb = onLive
+        DispatchQueue.main.async {
+            cb?(s)
+            if let live { liveCb?(live) }
+        }
+    }
+
+    /// The state right now, for the app to start from when it switches to sending.
+    var currentSnapshot: Snapshot { q.sync { snapshot() } }
+
+    private func snapshot() -> Snapshot {
         var s = Snapshot()
         s.target = target
         s.receiverName = receiverName
         s.receiverVersion = receiverVersion.map { .known($0) } ?? (statuses >= 3 ? .legacy : .unknown)
         s.fingerprint = receiverKey.map(Crypto.fingerprint)
         s.link = link
-        s.sending = wantsCapture
-        s.switchOn = switchOn
-        s.pushToTalk = pttActive
+        s.hadContact = statuses > 0
+        s.deniedBy = deniedBy
+        s.actions = actions
+        s.sending = switchOn
         s.warning = warning
         s.micDenied = micDenied
         s.inputUID = inputUID
-        s.voiceProcessing = voiceProcessing
         s.discovered = discovered.values.sorted { $0.name < $1.name }
         s.discovering = discovering
         s.saved = saved
-        let live = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
-        peak = 0
-        let cb = onUpdate, liveCb = onLive
-        DispatchQueue.main.async {
-            cb?(s)
-            liveCb?(live)
-        }
+        return s
     }
 }
