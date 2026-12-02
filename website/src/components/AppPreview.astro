@@ -1,0 +1,223 @@
+---
+// The Telemic menu bar window, rebuilt in HTML/CSS. It follows the redesigned panel
+// (header with the receiver name, mic picker + mic switch, single-choice "listen to"
+// list ending in "Stop receiving", own address row, "Send | Receive" switch and ⋯ at the bottom, one ⋯ menu per role).
+// Keep it in step with macos/App/Sources/Views.swift when the panel changes.
+// Glyphs are drawn here, not SF Symbols, whose license doesn't cover use on a website.
+const icons = {
+  mic: `<svg viewBox="0 0 16 16"><rect x="5.5" y="1" width="5" height="9" rx="2.5" fill="currentColor"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15M5.5 15h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  micOff: `<svg viewBox="0 0 16 16"><rect x="5.5" y="1" width="5" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15M5.5 15h5M2 1.5l12 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  ear: `<svg viewBox="0 0 16 16"><path d="M4 6.2a4.2 4.2 0 0 1 8.4 0c0 2.3-1.6 3-2.3 4.3-.6 1.1-.6 3.5-2.6 3.5-1.2 0-2-.8-2.2-1.8M6.4 6.6a1.8 1.8 0 0 1 3.6-.3c0 1-.9 1.3-1.2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  more: `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.3" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="6.2" cy="10" r="1.2" fill="currentColor"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="13.8" cy="10" r="1.2" fill="currentColor"/></svg>`,
+  check: `<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  copy: `<svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3.5 10.5h-.5a1.5 1.5 0 0 1-1.5-1.5V3.5A1.5 1.5 0 0 1 3 2h5a1.5 1.5 0 0 1 1.5 1.5V4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>`,
+  chevron: `<svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
+// ⋯ menus: one for the sender, one for the receiver. [label, kind]
+type Item = [string, string?];
+const tail: Item[] = [["", "sep"], ["Copy diagnostics"], ["Check for Updates…"], ["Check for Updates Automatically", "check-on"], ["", "sep"], ["Quit Telemic", "quit"]];
+const senderMenu: Item[] = [["Open at login", "check-on"], ...tail];
+const receiverMenu: Item[] = [
+  ["Only accept devices on the Tailnet", "check-on"], ["Driver", "sub"], ["", "sep"],
+  ["Open at login", "check-on"], ...tail,
+];
+const menus = { send: senderMenu, receive: receiverMenu };
+const senders = ["MacBook Air", "Mac mini"];
+---
+
+<div class="preview" id="preview">
+  <div class="tm-panel" id="preview-panel" role="group" aria-label="Telemic menu bar window preview" data-role="send">
+    <!-- Sender, connected (title has the receiver name; mic picker + switch) -->
+    <div class="tm-view" data-view="send">
+      <div class="tm-header">
+        <span class="tm-icon" set:html={icons.mic} />
+        <strong>Connected to <span class="tm-dd">Studio Mac</span></strong>
+      </div>
+      <div class="tm-microw">
+        <span class="tm-k">Mic</span>
+        <span class="tm-pop">AirPods Pro</span>
+        <button class="tm-mic on" type="button" id="tm-mic" aria-pressed="true" aria-label="Microphone on">
+          <span class="tm-icon tm-mic-on" set:html={icons.mic} />
+          <span class="tm-icon tm-mic-off" set:html={icons.micOff} />
+        </button>
+      </div>
+      <div class="tm-level"><span data-meter="send"></span></div>
+    </div>
+
+    <!-- Receiver: single choice of who to listen to, Mute last -->
+    <div class="tm-view" data-view="receive" hidden>
+      <div class="tm-header">
+        <span class="tm-icon" set:html={icons.ear} />
+        <strong id="tm-recv-title">Receiving</strong>
+      </div>
+      <div class="tm-rows" role="radiogroup" aria-label="Listen to">
+        {senders.map((name, i) => (
+          <button class:list={["tm-row", { selected: i === 0 }]} type="button" role="radio" data-pick={i} aria-checked={i === 0 ? "true" : "false"}>
+            <span class="tm-row-top">
+              <span class="tm-icon tm-check" set:html={icons.check} />
+              <span class="tm-name">{name}</span>
+              <span class="tm-dot"></span>
+              <span class="tm-listening">listening</span>
+            </span>
+            <span class="tm-level"><span data-meter={`peer${i}`}></span></span>
+          </button>
+        ))}
+        <hr />
+        <button class="tm-row tm-mute" type="button" role="radio" data-pick="mute" aria-checked="false">
+          <span class="tm-row-top">
+            <span class="tm-icon tm-check" set:html={icons.check} />
+            <span class="tm-name">Stop receiving</span>
+          </span>
+        </button>
+      </div>
+      <div class="tm-addr">
+        <span>This Mac</span>
+        <button type="button" class="tm-copy" title="Click to copy">
+          <code>100.101.12.7:47810</code><span class="tm-icon tm-copy-ic" set:html={icons.copy} /><span class="tm-copied">Copied</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer: role switch on the left, ⋯ on the right -->
+    <div class="tm-footer">
+      <span class="tm-seg" role="tablist" aria-label="This Mac">
+        <button type="button" role="tab" data-role="send" aria-selected="true">Send</button>
+        <button type="button" role="tab" data-role="receive" aria-selected="false">Receive</button>
+      </span>
+      <button class="tm-more" type="button" aria-haspopup="menu" aria-label="More" set:html={icons.more} />
+    </div>
+
+    {Object.entries(menus).map(([role, items]) => (
+      <ul class="tm-menu" role="menu" data-menu={role} hidden>
+        {items.map(([label, kind]) => kind === "sep" ? <li class="sep" role="separator" /> : (
+          <li role="menuitem" class:list={[kind]} data-kind={kind}>
+            <span class="tm-icon tick" set:html={icons.check} />{label}
+            {kind === "sub" && <span class="tm-icon chev" set:html={icons.chevron} />}
+            {kind === "quit" && <kbd>⌘Q</kbd>}
+          </li>
+        ))}
+      </ul>
+    ))}
+  </div>
+  <p class="preview-hint">Try it: switch <b>Send</b> and <b>Receive</b>, turn the mic off, or pick who to listen to.</p>
+</div>
+
+<script>
+  const panel = document.getElementById("preview-panel")!;
+  const preview = document.getElementById("preview")!;
+  const status = document.getElementById("mb-telemic");
+  const glyph = status?.querySelector<HTMLElement>(".mb-glyph");
+  const tabs = [...panel.querySelectorAll<HTMLButtonElement>(".tm-seg [data-role]")];
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wide = matchMedia("(min-width: 900px)");
+
+  const state: { role: string; micOn: boolean; listen: string } = { role: "send", micOn: true, listen: "0" };
+
+  function closeMenus() {
+    panel.querySelectorAll<HTMLElement>(".tm-menu").forEach((m) => (m.hidden = true));
+    panel.querySelectorAll(".tm-more").forEach((b) => b.removeAttribute("aria-expanded"));
+  }
+
+  function render() {
+    panel.dataset.role = state.role;
+    panel.querySelectorAll<HTMLElement>(".tm-view").forEach((v) => (v.hidden = v.dataset.view !== state.role));
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.role === state.role)));
+    const mic = document.getElementById("tm-mic")!;
+    mic.classList.toggle("on", state.micOn);
+    mic.setAttribute("aria-pressed", String(state.micOn));
+    mic.setAttribute("aria-label", state.micOn ? "Microphone on" : "Microphone off");
+    panel.querySelectorAll<HTMLElement>("[data-pick]").forEach((r) => {
+      const sel = r.dataset.pick === state.listen;
+      r.classList.toggle("selected", sel);
+      r.setAttribute("aria-checked", String(sel));
+    });
+    document.getElementById("tm-recv-title")!.textContent = state.listen === "mute" ? "Not receiving" : "Receiving";
+    if (glyph) glyph.dataset.icon = state.role === "send"
+      ? (state.micOn ? "send-on" : "send-off")
+      : (state.listen === "mute" ? "receive-idle" : "receive-on");
+    closeMenus();
+  }
+
+  function setOpen(open: boolean) {
+    preview.classList.toggle("closed", !open);
+    status?.classList.toggle("open", open);
+    status?.setAttribute("aria-expanded", String(open));
+  }
+
+  tabs.forEach((t) => t.addEventListener("click", () => { state.role = t.dataset.role!; render(); }));
+  document.getElementById("tm-mic")!.addEventListener("click", () => { state.micOn = !state.micOn; render(); });
+  panel.querySelectorAll<HTMLElement>("[data-pick]").forEach((r) =>
+    r.addEventListener("click", () => { state.listen = r.dataset.pick!; render(); }));
+
+  panel.querySelectorAll<HTMLButtonElement>(".tm-more").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const menu = panel.querySelector<HTMLElement>(`.tm-menu[data-menu=${state.role}]`)!;
+    const show = menu.hidden;
+    closeMenus();
+    menu.hidden = !show;
+    if (show) b.setAttribute("aria-expanded", "true");
+  }));
+  panel.querySelector<HTMLButtonElement>(".tm-copy")?.addEventListener("click", (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.classList.add("done");
+    setTimeout(() => b.classList.remove("done"), 1500);
+  });
+  panel.querySelectorAll<HTMLElement>(".tm-menu li[role=menuitem]").forEach((li) => li.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const kind = li.dataset.kind;
+    if (kind?.startsWith("check")) { li.classList.toggle("check-on"); li.classList.toggle("check-off"); return; }
+    if (kind === "sub") return;
+    if (kind === "quit") { closeMenus(); setOpen(false); return; }
+    closeMenus();
+  }));
+  document.addEventListener("click", closeMenus);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
+
+  // The menu bar item opens and closes the window, like the real one.
+  status?.addEventListener("click", (e) => {
+    if (wide.matches) {
+      e.preventDefault();
+      setOpen(preview.classList.contains("closed"));
+    } else {
+      setOpen(true);
+    }
+  });
+  setOpen(true);
+
+  // On wide screens the window hangs right under the menu bar item.
+  function align() {
+    preview.style.translate = "";
+    if (!wide.matches || !status) return;
+    const icon = status.getBoundingClientRect();
+    const box = panel.getBoundingClientRect();
+    let dx = icon.left + icon.width / 2 - (box.left + box.width / 2);
+    dx = Math.min(dx, innerWidth - 8 - box.right); // stay on screen
+    preview.style.translate = `${Math.round(dx)}px 0`;
+  }
+  addEventListener("resize", align);
+  document.fonts?.ready.then(align);
+  align();
+
+  // Level meters: speech-like movement while visible; still when motion is reduced.
+  const meters = new Map<string, HTMLElement>();
+  panel.querySelectorAll<HTMLElement>("[data-meter]").forEach((m) => meters.set(m.dataset.meter!, m));
+  const levels: Record<string, number> = { send: 0.5, peer0: 0.5, peer1: 0.5 };
+  let visible = true;
+  new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(panel);
+
+  const speech = (prev: number) => {
+    const target = Math.random() < 0.15 ? 0.05 : 0.3 + Math.random() * 0.5;
+    return prev + (target - prev) * 0.6;
+  };
+  function step() {
+    if (!visible || document.hidden) return;
+    for (const [k, el] of meters) {
+      levels[k] = k === "send" && !state.micOn ? 0 : speech(levels[k]);
+      el.style.width = `${Math.round(levels[k] * 100)}%`;
+    }
+  }
+  render();
+  step();
+  if (!reduced) setInterval(step, 110);
+</script>

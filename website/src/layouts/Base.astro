@@ -1,6 +1,8 @@
 ---
 import { Font } from "astro:assets";
 import "../styles/global.css";
+import "../styles/mock.css";
+import MenuBar from "../components/MenuBar.astro";
 
 interface Props {
   title: string;
@@ -10,6 +12,7 @@ interface Props {
 
 const { title, description, noindex = false } = Astro.props;
 // Absolute once `site` is set in astro.config.mjs; crawlers need absolute og:image URLs.
+const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : "/assets/og-image.png";
 ---
 
@@ -25,10 +28,13 @@ const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : 
     <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)" />
 
+    {canonical && !noindex && <link rel="canonical" href={canonical} />}
+
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Telemic" />
     <meta property="og:title" content={title} />
     {description && <meta property="og:description" content={description} />}
+    {canonical && <meta property="og:url" content={canonical} />}
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -43,15 +49,10 @@ const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : 
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 
     <Font cssVariable="--font-inter" preload />
+    <slot name="head" />
   </head>
   <body>
-    <header class="nav wrap">
-      <a class="brand" href="/">
-        <img src="/assets/favicon.svg" alt="" width="28" height="28" />
-        <span class="brand-text">Telemic<small>by peakviber</small></span>
-      </a>
-      <a class="nav-link" href="https://github.com/peakviber/telemic">GitHub</a>
-    </header>
+    <MenuBar />
 
     <main>
       <slot />

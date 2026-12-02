@@ -12,10 +12,15 @@ Astro static site, deployed to Cloudflare as an assets-only Worker with the `cf`
 
 Layout:
 
-- `src/layouts/Base.astro` — `<head>` (meta, OG, icons, font), nav, footer
-- `src/pages/index.astro` — the landing page
+- `src/layouts/Base.astro` — `<head>` (meta, canonical, OG, icons, font), menu bar, footer
+- `src/components/MenuBar.astro` — macOS-style menu bar that doubles as the site nav
+- `src/components/AppPreview.astro` — the Telemic window (sender/receiver), rebuilt in HTML/CSS
+  from `macos/App/Sources/Views.swift`; update it when the panel layout changes.
+  `public/assets/menubar/*.png` are copies of the app's `MenuBar/*@2x.png` icons.
+- `src/pages/index.astro` — the landing page (hero, steps, uses, FAQ; JSON-LD for SoftwareApplication + FAQPage)
 - `src/pages/404.astro` — not-found page
-- `src/styles/global.css` — all styles (light/dark via `prefers-color-scheme`)
+- `src/styles/global.css` — page styles; `mock.css` — menu bar and app window (light/dark via `prefers-color-scheme`)
+- `public/robots.txt`, `public/sitemap.xml` — add new pages to the sitemap by hand
 
 ## Deploy (Cloudflare Workers Builds)
 
