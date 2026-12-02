@@ -33,6 +33,21 @@ struct MenuView: View {
     }
 }
 
+/// A text or symbol swap: the old one blurs and fades out while the new one comes into focus.
+/// A small blur on a few glyphs for 0.22 s, drawn by Core Animation: no measurable cost.
+private struct BlurFade: ViewModifier {
+    let active: Bool
+    func body(content: Content) -> some View {
+        content.blur(radius: active ? 6 : 0).opacity(active ? 0 : 1)
+    }
+}
+
+extension AnyTransition {
+    static var blurFade: AnyTransition {
+        .modifier(active: BlurFade(active: true), identity: BlurFade(active: false))
+    }
+}
+
 /// The menu bar panel's window, once it has been shown (found by FitWindowToContent).
 enum PanelWindow {
     static weak var current: NSWindow?
@@ -98,23 +113,27 @@ struct HeaderBar: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
-                .font(.system(size: 15))
-                .frame(width: 18, height: 18)
+            // Old and new overlap in a ZStack, so a swap blurs one out while the other comes in.
+            ZStack {
+                Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
+                    .font(.system(size: 15))
+                    .id(model.role)
+                    .transition(.blurFade)
+            }
+            .frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 1) {
-                if model.senderConnected {
-                    HStack(spacing: 4) {
-                        Text(model.statusTitle).font(.headline)
-                        ReceiverMenu()
-                    }
-                } else {
-                    // Long Mac names wrap onto a second line instead of being cut off.
-                    Text(model.statusTitle).font(.headline).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .help(model.statusTitle)
+                ZStack(alignment: .leading) {
+                    titleLine
+                        .id(model.statusTitle + (model.senderConnected ? "|" + model.targetName : ""))
+                        .transition(.blurFade)
                 }
                 if let sub = model.statusSubtitle {
-                    Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    ZStack(alignment: .leading) {
+                        Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            .id(sub)
+                            .transition(.blurFade)
+                    }
+                    .transition(.blurFade)
                 }
             }
             Spacer(minLength: 4)
@@ -123,6 +142,20 @@ struct HeaderBar: View {
                 Button(" ") {}.controlSize(.small).hidden().frame(width: 0)
                 accessory
             }
+        }
+    }
+
+    @ViewBuilder private var titleLine: some View {
+        if model.senderConnected {
+            HStack(spacing: 4) {
+                Text(model.statusTitle).font(.headline)
+                ReceiverMenu()
+            }
+        } else {
+            // Long Mac names wrap onto a second line instead of being cut off.
+            Text(model.statusTitle).font(.headline).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(model.statusTitle)
         }
     }
 
