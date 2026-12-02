@@ -265,7 +265,6 @@ final class AppModel {
                 s.peers.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }   // as the engine does
             }) { $0.rename(peer.id, to: name) }
         }
-        reopenPanel()
     }
 
     func refreshDriver() { driver = DriverManager.status() }
@@ -482,13 +481,6 @@ final class AppModel {
         let confirmed = alert.runModal() == .alertFirstButtonReturn
         switchingTo = nil
         if confirmed { choose(r) }
-        reopenPanel()
-    }
-
-    /// An alert takes the focus, and the menu bar panel closes when it loses it. Whatever the
-    /// answer, bring the panel back so the user stays where they were.
-    private func reopenPanel() {
-        DispatchQueue.main.async { self.openPanel() }
     }
 
     /// Opens the menu bar panel, as if the icon were clicked. MenuBarExtra has no API for
