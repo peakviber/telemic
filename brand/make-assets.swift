@@ -1,6 +1,6 @@
 // Regenerates every Telemic icon asset from the master, brand/telemic.svg.
 // Run from anywhere: swift brand/make-assets.swift   (needs macOS 14+ to read SVG; no other deps)
-// The menu bar question mark uses Inter Bold from brand/fonts (SIL Open Font License).
+// Text (OG card, menu bar question mark) uses Inter from brand/fonts (SIL Open Font License).
 //
 // Writes:
 //   macos/App/Resources/AppIcon.icns                 app icon, all sizes
@@ -14,6 +14,11 @@ import AppKit
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 func path(_ p: String) -> URL { root.appendingPathComponent(p) }
 let fm = FileManager.default
+/// Inter from brand/fonts (SIL OFL): public assets don't depend on, or ship, the system font.
+func inter(_ style: String, _ size: CGFloat) -> NSFont {
+    let d = CTFontManagerCreateFontDescriptorsFromURL(path("brand/fonts/Inter-\(style).ttf") as CFURL) as! [CTFontDescriptor]
+    return CTFontCreateWithFontDescriptor(d[0], size, nil) as NSFont
+}
 let master = try! XMLDocument(contentsOf: path("brand/telemic.svg"), options: [])
 
 // MARK: - SVG variants
@@ -137,9 +142,9 @@ write(bitmap(1200, 630) { ctx in
     ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 40, color: NSColor.black.withAlphaComponent(0.5).cgColor)
     plate.draw(in: NSRect(x: 110, y: 175, width: 280, height: 280))
     ctx.restoreGState()
-    let title: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 112, weight: .bold),
+    let title: [NSAttributedString.Key: Any] = [.font: inter("Bold", 112),
                                                 .foregroundColor: NSColor.white, .kern: -1.5]
-    let tagline: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 40, weight: .medium),
+    let tagline: [NSAttributedString.Key: Any] = [.font: inter("Medium", 40),
                                                   .foregroundColor: NSColor(red: 0.70, green: 0.78, blue: 0.90, alpha: 1)]
     NSAttributedString(string: "Telemic", attributes: title).draw(at: NSPoint(x: 450, y: 318))
     let line = NSAttributedString(string: "Use one Mac’s microphone\non another Mac", attributes: tagline)
@@ -254,9 +259,7 @@ menuIcon("receive-idle") { _, r in inWaves.draw(in: r, from: .zero, operation: .
 menuIcon("receive-ask") { ctx, r in
     inMic.draw(in: r)
     // A question mark where the incoming waves would be.
-    // Inter Bold, bundled in brand/fonts (SIL OFL) so the output doesn't depend on installed fonts.
-    let inter = CTFontManagerCreateFontDescriptorsFromURL(path("brand/fonts/Inter-Bold.ttf") as CFURL) as! [CTFontDescriptor]
-    let font = CTFontCreateWithFontDescriptor(inter[0], r.height * 0.82, nil) as NSFont
+    let font = inter("Bold", r.height * 0.82)
     let q = NSAttributedString(string: "?", attributes: [.font: font, .foregroundColor: NSColor.black])
     // Center the glyph's ink (not its line box) in the free space, vertically in the canvas.
     let ink = CTLineGetImageBounds(CTLineCreateWithAttributedString(q), ctx)

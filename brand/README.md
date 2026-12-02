@@ -16,4 +16,4 @@ swift brand/make-assets.swift
 | `web/apple-touch-icon.png`, `web/icon-512.png` | home-screen / manifest icons |
 | `web/og-image.png` | Open Graph card, 1200×630 |
 
-Needs macOS 14+ (to read SVG) and nothing else. `fonts/Inter-Bold.ttf` (SIL OFL, see `fonts/Inter-LICENSE.txt`) draws the menu bar question mark.
+Needs macOS 14+ (to read SVG) and nothing else. Text is set in Inter (`fonts/Inter-Bold.ttf`, `Inter-Medium.ttf`; SIL OFL, see `fonts/Inter-LICENSE.txt`), never the system font.
