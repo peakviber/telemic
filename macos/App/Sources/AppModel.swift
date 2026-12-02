@@ -416,6 +416,26 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Everything that changes the panel's layout (what's shown, and so its height). MenuView
+    /// animates whenever it changes, so content and window height move together. Meters,
+    /// hover and typing aren't in it: those stay instant.
+    var layoutKey: String {
+        var k = [role?.rawValue ?? "-", statusTitle, statusSubtitle ?? "-", loginError ?? "-"]
+        switch role {
+        case .receive:
+            k += ["\(driver)", "\(driverBusy)", driverError ?? "-", receiver.error ?? "-", "\(telemicIsDefault)",
+                  receiver.selected?.uuidString ?? "-"]
+            k += receiver.peers.map { "\($0.id)|\($0.online)|\($0.approval?.rawValue ?? "?")|\($0.version)" }
+        case .send:
+            k += [sender.target?.description ?? "-", "\(sender.link)", sender.deniedBy ?? "-", "\(sender.discovering)",
+                  sender.warning ?? "-", "\(sender.micDenied)", "\(manualError)", "\(sender.receiverVersion)"]
+            k += sender.discovered.map(\.id) + sender.saved.map(\.id)
+        case nil:
+            break
+        }
+        return k.joined(separator: "\u{1F}")
+    }
+
     /// The title is a menu of receivers only while connected.
     var senderConnected: Bool { role == .send && (sender.link == .active || sender.link == .standby) }
 

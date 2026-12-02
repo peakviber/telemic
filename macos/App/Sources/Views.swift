@@ -20,6 +20,8 @@ struct MenuView: View {
             if let err = model.loginError { Text(err).font(.caption).foregroundStyle(.red) }
             Footer()
         }
+        // Any change in what the panel shows animates (the window follows in FitWindowToContent).
+        .animation(PanelAnimation.curve, value: model.layoutKey)
         .padding(14)
         .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
