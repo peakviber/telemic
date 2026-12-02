@@ -12,5 +12,9 @@ export default defineConfig({
       notFoundHandling: "404-page",
     },
     domains: ["telemic.peakviber.com"],
+    // Serve only at the custom domain: no telemic-website.<account>.workers.dev copy.
+    workersDev: false,
+    // Per-version preview links (used by PR preview builds) stay on.
+    previewUrls: true,
   },
 });
