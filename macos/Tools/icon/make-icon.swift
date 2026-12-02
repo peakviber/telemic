@@ -1,5 +1,5 @@
 // Draws the Telemic app icon and writes App/Resources/AppIcon.icns.
-// Run from the repo root: swift Tools/icon/make-icon.swift
+// Run from macos/: swift Tools/icon/make-icon.swift
 import AppKit
 
 func render(_ px: Int) -> Data {

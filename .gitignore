@@ -1,5 +1,6 @@
-build/
 .DS_Store
 *.xcuserstate
-dist/
-Vendor/
+macos/build/
+macos/dist/
+macos/Vendor/
+.claude/worktrees/

@@ -33,6 +33,9 @@ jobs:
     timeout-minutes: 150
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    defaults:
+      run:
+        working-directory: macos
     steps:
       - uses: actions/checkout@v5
         with:
