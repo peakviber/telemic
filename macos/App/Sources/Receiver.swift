@@ -114,8 +114,8 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
 
     // Persisted settings.
     private var approvals: [String: Approval]           // by base64 public key
-    /// The approved senders' names and keys, as last saved, so the list shows them (offline)
-    /// from the start instead of only after their next hello.
+    /// The approved senders' names, keys and versions, as last saved, so the list shows them
+    /// (offline, with any version note) from the start instead of only after their next hello.
     private var remembered: [String: [String: String]]  // by sender ID
     private var muted: Set<UUID>
     private var gains: [UUID: Float]
@@ -157,6 +157,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
             let p = Peer(id: id, endpoint: sockaddr_in())
             p.name = name
             p.publicKey = publicKey
+            p.version = r["version"]
             peers[id] = p
         }
     }
@@ -335,6 +336,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
             guard let v = Wire.parseVersion(data), let p = peers[v.id],
                   p.endpoint.sin_addr.s_addr == from.sin_addr.s_addr else { return }
             p.version = v.version
+            if approval(of: p) == .approved { saveRemembered() }
             socket?.send(Wire.version(id: UUID(uuid: UUID_NULL), AppVersion.current), to: from)
         case .discover:
             guard discoverLimiter.allow(from.ipv4) else { return }
@@ -524,8 +526,11 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     private func saveApprovals() { defaults.set(approvals.mapValues(\.rawValue), forKey: "receiver.approvals") }
     /// Writes only when something changed: it runs on every hello from an approved sender.
     private func saveRemembered() {
-        let now = Dictionary(uniqueKeysWithValues: peers.values.filter { approval(of: $0) == .approved }
-            .map { ($0.id.uuidString, ["name": $0.name, "key": $0.publicKey.base64EncodedString()]) })
+        let now = Dictionary(uniqueKeysWithValues: peers.values.filter { approval(of: $0) == .approved }.map { p -> (String, [String: String]) in
+            var r = ["name": p.name, "key": p.publicKey.base64EncodedString()]
+            r["version"] = p.version
+            return (p.id.uuidString, r)
+        })
         guard now != remembered else { return }
         remembered = now
         defaults.set(now, forKey: "receiver.senders")

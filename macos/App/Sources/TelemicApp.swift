@@ -76,8 +76,10 @@ enum SelfTest {
         func remembered() -> [String: String]? {
             (testDefaults.dictionary(forKey: "receiver.senders") as? [String: [String: String]])?[Identity.deviceID.uuidString]
         }
-        guard remembered()?["key"] == Identity.publicKey.base64EncodedString() else { say("FAIL approved sender not remembered"); return 1 }
-        say("ok   approved sender remembered")
+        guard remembered()?["key"] == Identity.publicKey.base64EncodedString(), remembered()?["version"] == AppVersion.current else {
+            say("FAIL approved sender not remembered: \(remembered() ?? [:])"); return 1
+        }
+        say("ok   approved sender remembered, with its version")
 
         // Stream 2 s of 440 Hz in real time.
         snapshotChanges = 0
