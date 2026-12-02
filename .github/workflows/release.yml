@@ -65,6 +65,14 @@ jobs:
           echo "VERSION=$V" >> "$GITHUB_ENV"
           echo "Building $V ($BUILD)"
 
+      # make-dmg.sh lays out the installer window with dmgbuild (headless, no Finder scripting).
+      - name: DMG tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet --disable-pip-version-check -r dmg/requirements.txt
+          echo "$RUNNER_TEMP/dmgbuild/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/dmgbuild/bin/dmgbuild" --help >/dev/null
+
       - name: Signing keychain
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
