@@ -1,8 +1,9 @@
 ---
-// The Telemic menu bar window, rebuilt in HTML/CSS from macos/App/Sources/Views.swift
-// (MenuView, HeaderBar, MoreMenu, ConnectedSection, ReceiverView, SenderRow, LevelBar).
-// Keep it in step with the app when the panel layout changes. Glyphs are drawn here,
-// not SF Symbols, whose license doesn't cover use on a website.
+// The Telemic menu bar window, rebuilt in HTML/CSS. It follows the redesigned panel
+// (header with the receiver name, mic picker + mic switch, single-choice "listen to"
+// list ending in Mute, "Send | Receive" switch at the bottom, one ⋯ menu per role).
+// Keep it in step with macos/App/Sources/Views.swift when the panel changes.
+// Glyphs are drawn here, not SF Symbols, whose license doesn't cover use on a website.
 const icons = {
   mic: `<svg viewBox="0 0 16 16"><rect x="5.5" y="1" width="5" height="9" rx="2.5" fill="currentColor"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15M5.5 15h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
   micOff: `<svg viewBox="0 0 16 16"><rect x="5.5" y="1" width="5" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15M5.5 15h5M2 1.5l12 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
@@ -12,67 +13,79 @@ const icons = {
   chevron: `<svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
-// ⋯ menu items, as MoreMenu builds them. [label, kind]; kind: "check-on", "check-off", "sub", "sep", "switch", "disabled".
-const senderMenu: [string, string?][] = [
-  ["Receiver", "sub"], ["Input", "sub"], ["Voice enhancement (noise / echo)", "check-on"], ["Shortcuts…"], ["", "sep"],
-  ["Open at login", "check-on"], ["Switch to Receiver…", "switch"], ["", "sep"],
-  ["Copy diagnostics"], ["Check for Updates…"], ["Check for Updates Automatically", "check-on"], ["", "sep"], ["Quit Telemic", "quit"],
+// ⋯ menus: one for the sender, one for the receiver. [label, kind]
+type Item = [string, string?];
+const tail: Item[] = [["", "sep"], ["Copy diagnostics"], ["Check for Updates…"], ["Check for Updates Automatically", "check-on"], ["", "sep"], ["Quit Telemic", "quit"]];
+const senderMenu: Item[] = [["Open at login", "check-on"], ...tail];
+const receiverMenu: Item[] = [
+  ["Copy address (100.101.12.7:47810)"], ["Only accept devices on the Tailnet", "check-on"], ["Driver", "sub"], ["", "sep"],
+  ["Open at login", "check-on"], ...tail,
 ];
-const receiverMenu: [string, string?][] = [
-  ["Copy address (100.84.12.7:47810)"], ["Only accept devices on the Tailnet", "check-off"], ["Driver", "sub"], ["", "sep"],
-  ["Open at login", "check-on"], ["Switch to Sender…", "switch"], ["", "sep"],
-  ["Copy diagnostics"], ["Check for Updates…"], ["Check for Updates Automatically", "check-on"], ["", "sep"], ["Quit Telemic", "quit"],
-];
+const menus = { send: senderMenu, receive: receiverMenu };
+const senders = ["MacBook Air", "Mac mini"];
 ---
 
-{/* Menu items are rendered by these helpers so both roles share one structure. */}
 <div class="preview" id="preview">
   <div class="tm-panel" id="preview-panel" role="group" aria-label="Telemic menu bar window preview" data-role="send">
-    <!-- Sender: connected and sending (ConnectedSection) -->
+    <!-- Sender, connected (title has the receiver name; mic picker + switch) -->
     <div class="tm-view" data-view="send">
       <div class="tm-header">
-        <span class="tm-icon" id="tm-send-icon" set:html={icons.mic} />
-        <strong id="tm-send-title">Sending to Studio Mac</strong>
+        <span class="tm-icon" set:html={icons.mic} />
+        <strong>Connected to <span class="tm-dd">Studio Mac</span></strong>
         <button class="tm-more" type="button" aria-haspopup="menu" aria-label="More" set:html={icons.more} />
       </div>
-      <button class="tm-mic on" type="button" id="tm-mic" aria-pressed="true">
-        <span class="tm-icon tm-mic-on" set:html={icons.mic} />
-        <span class="tm-icon tm-mic-off" set:html={icons.micOff} />
-        <span id="tm-mic-label">Microphone on</span>
-      </button>
+      <div class="tm-microw">
+        <span class="tm-k">Mic</span>
+        <span class="tm-pop">AirPods Pro</span>
+        <button class="tm-mic on" type="button" id="tm-mic" aria-pressed="true" aria-label="Microphone on">
+          <span class="tm-icon tm-mic-on" set:html={icons.mic} />
+          <span class="tm-icon tm-mic-off" set:html={icons.micOff} />
+        </button>
+      </div>
       <div class="tm-level"><span data-meter="send"></span></div>
-      <ul class="tm-menu" role="menu" hidden>
-        {senderMenu.map(([label, kind]) => kind === "sep" ? <li class="sep" role="separator" /> : (
-          <li role="menuitem" class:list={[kind]} data-kind={kind}>
-            <span class="tm-icon tick" set:html={icons.check} />{label}
-            {kind === "sub" && <span class="tm-icon chev" set:html={icons.chevron} />}
-            {kind === "quit" && <kbd>⌘Q</kbd>}
-          </li>
-        ))}
-      </ul>
     </div>
 
-    <!-- Receiver: two approved senders, one selected (ReceiverView / SenderRow) -->
+    <!-- Receiver: single choice of who to listen to, Mute last -->
     <div class="tm-view" data-view="receive" hidden>
       <div class="tm-header">
         <span class="tm-icon" set:html={icons.ear} />
-        <strong>Receiving</strong>
+        <strong id="tm-recv-title">Receiving</strong>
         <button class="tm-more" type="button" aria-haspopup="menu" aria-label="More" set:html={icons.more} />
       </div>
-      <div class="tm-rows">
-        {["MacBook Air", "Mac mini"].map((name, i) => (
-          <button class:list={["tm-row", { selected: i === 0 }]} type="button" data-peer={i} aria-pressed={i === 0 ? "true" : "false"}>
+      <div class="tm-rows" role="radiogroup" aria-label="Listen to">
+        {senders.map((name, i) => (
+          <button class:list={["tm-row", { selected: i === 0 }]} type="button" role="radio" data-pick={i} aria-checked={i === 0 ? "true" : "false"}>
             <span class="tm-row-top">
               <span class="tm-icon tm-check" set:html={icons.check} />
               <span class="tm-name">{name}</span>
+              <span class="tm-dot"></span>
               <span class="tm-listening">listening</span>
             </span>
             <span class="tm-level"><span data-meter={`peer${i}`}></span></span>
           </button>
         ))}
+        <hr />
+        <button class="tm-row tm-mute" type="button" role="radio" data-pick="mute" aria-checked="false">
+          <span class="tm-row-top">
+            <span class="tm-icon tm-check" set:html={icons.check} />
+            <span class="tm-name">Mute</span>
+          </span>
+        </button>
       </div>
-      <ul class="tm-menu" role="menu" hidden>
-        {receiverMenu.map(([label, kind]) => kind === "sep" ? <li class="sep" role="separator" /> : (
+    </div>
+
+    <!-- Footer: role switch -->
+    <div class="tm-footer">
+      <span>This Mac</span>
+      <span class="tm-seg" role="tablist" aria-label="This Mac">
+        <button type="button" role="tab" data-role="send" aria-selected="true">Send</button>
+        <button type="button" role="tab" data-role="receive" aria-selected="false">Receive</button>
+      </span>
+    </div>
+
+    {Object.entries(menus).map(([role, items]) => (
+      <ul class="tm-menu" role="menu" data-menu={role} hidden>
+        {items.map(([label, kind]) => kind === "sep" ? <li class="sep" role="separator" /> : (
           <li role="menuitem" class:list={[kind]} data-kind={kind}>
             <span class="tm-icon tick" set:html={icons.check} />{label}
             {kind === "sub" && <span class="tm-icon chev" set:html={icons.chevron} />}
@@ -80,18 +93,9 @@ const receiverMenu: [string, string?][] = [
           </li>
         ))}
       </ul>
-    </div>
+    ))}
   </div>
-
-  <div class="preview-switch" role="tablist" aria-label="Show the app as">
-    <button type="button" role="tab" aria-selected="true" data-role="send">
-      <b>Sender</b><small>the Mac with the mic</small>
-    </button>
-    <button type="button" role="tab" aria-selected="false" data-role="receive">
-      <b>Receiver</b><small>the Mac that hears it</small>
-    </button>
-  </div>
-  <p class="preview-hint">Try it: turn the mic off, open the ⋯ menu, or pick a sender.</p>
+  <p class="preview-hint">Try it: switch <b>Send</b> and <b>Receive</b>, turn the mic off, or pick who to listen to.</p>
 </div>
 
 <script>
@@ -99,11 +103,11 @@ const receiverMenu: [string, string?][] = [
   const preview = document.getElementById("preview")!;
   const status = document.getElementById("mb-telemic");
   const glyph = status?.querySelector<HTMLElement>(".mb-glyph");
-  const tabs = [...document.querySelectorAll<HTMLButtonElement>(".preview-switch [data-role]")];
+  const tabs = [...panel.querySelectorAll<HTMLButtonElement>(".tm-seg [data-role]")];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wide = matchMedia("(min-width: 900px)");
 
-  const state = { role: "send", micOn: true, selected: 0 };
+  const state: { role: string; micOn: boolean; listen: string } = { role: "send", micOn: true, listen: "0" };
 
   function closeMenus() {
     panel.querySelectorAll<HTMLElement>(".tm-menu").forEach((m) => (m.hidden = true));
@@ -114,20 +118,19 @@ const receiverMenu: [string, string?][] = [
     panel.dataset.role = state.role;
     panel.querySelectorAll<HTMLElement>(".tm-view").forEach((v) => (v.hidden = v.dataset.view !== state.role));
     tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.role === state.role)));
-    // Sender
     const mic = document.getElementById("tm-mic")!;
     mic.classList.toggle("on", state.micOn);
     mic.setAttribute("aria-pressed", String(state.micOn));
-    document.getElementById("tm-mic-label")!.textContent = state.micOn ? "Microphone on" : "Microphone off";
-    document.getElementById("tm-send-title")!.textContent = state.micOn ? "Sending to Studio Mac" : "Connected to Studio Mac";
-    // Receiver
-    panel.querySelectorAll<HTMLElement>(".tm-row").forEach((r) => {
-      const sel = Number(r.dataset.peer) === state.selected;
+    mic.setAttribute("aria-label", state.micOn ? "Microphone on" : "Microphone off");
+    panel.querySelectorAll<HTMLElement>("[data-pick]").forEach((r) => {
+      const sel = r.dataset.pick === state.listen;
       r.classList.toggle("selected", sel);
-      r.setAttribute("aria-pressed", String(sel));
+      r.setAttribute("aria-checked", String(sel));
     });
-    // Menu bar icon follows the state, as AppModel.menuIcon does.
-    if (glyph) glyph.dataset.icon = state.role === "send" ? (state.micOn ? "send-on" : "send-off") : "receive-on";
+    document.getElementById("tm-recv-title")!.textContent = state.listen === "mute" ? "Muted" : "Receiving";
+    if (glyph) glyph.dataset.icon = state.role === "send"
+      ? (state.micOn ? "send-on" : "send-off")
+      : (state.listen === "mute" ? "receive-idle" : "receive-on");
     closeMenus();
   }
 
@@ -137,14 +140,14 @@ const receiverMenu: [string, string?][] = [
     status?.setAttribute("aria-expanded", String(open));
   }
 
-  tabs.forEach((t) => t.addEventListener("click", () => { state.role = t.dataset.role!; setOpen(true); render(); }));
+  tabs.forEach((t) => t.addEventListener("click", () => { state.role = t.dataset.role!; render(); }));
   document.getElementById("tm-mic")!.addEventListener("click", () => { state.micOn = !state.micOn; render(); });
-  panel.querySelectorAll<HTMLElement>(".tm-row").forEach((r) =>
-    r.addEventListener("click", () => { state.selected = Number(r.dataset.peer); render(); }));
+  panel.querySelectorAll<HTMLElement>("[data-pick]").forEach((r) =>
+    r.addEventListener("click", () => { state.listen = r.dataset.pick!; render(); }));
 
   panel.querySelectorAll<HTMLButtonElement>(".tm-more").forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation();
-    const menu = b.closest(".tm-view")!.querySelector<HTMLElement>(".tm-menu")!;
+    const menu = panel.querySelector<HTMLElement>(`.tm-menu[data-menu=${state.role}]`)!;
     const show = menu.hidden;
     closeMenus();
     menu.hidden = !show;
@@ -155,7 +158,6 @@ const receiverMenu: [string, string?][] = [
     const kind = li.dataset.kind;
     if (kind?.startsWith("check")) { li.classList.toggle("check-on"); li.classList.toggle("check-off"); return; }
     if (kind === "sub") return;
-    if (kind === "switch") { state.role = state.role === "send" ? "receive" : "send"; render(); return; }
     if (kind === "quit") { closeMenus(); setOpen(false); return; }
     closeMenus();
   }));
@@ -190,25 +192,22 @@ const receiverMenu: [string, string?][] = [
   // Level meters: speech-like movement while visible; still when motion is reduced.
   const meters = new Map<string, HTMLElement>();
   panel.querySelectorAll<HTMLElement>("[data-meter]").forEach((m) => meters.set(m.dataset.meter!, m));
-  const levels: Record<string, number> = { send: 0.5, peer0: 0.5, peer1: 0.15 };
+  const levels: Record<string, number> = { send: 0.5, peer0: 0.5, peer1: 0.5 };
   let visible = true;
   new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(panel);
 
-  function speech(prev: number, quiet: boolean) {
-    const target = quiet ? Math.random() * 0.12 : Math.random() < 0.15 ? 0.05 : 0.3 + Math.random() * 0.5;
+  const speech = (prev: number) => {
+    const target = Math.random() < 0.15 ? 0.05 : 0.3 + Math.random() * 0.5;
     return prev + (target - prev) * 0.6;
-  }
+  };
   function step() {
     if (!visible || document.hidden) return;
-    levels.send = state.micOn ? speech(levels.send, false) : 0;
-    levels.peer0 = speech(levels.peer0, false);
-    levels.peer1 = speech(levels.peer1, true);
     for (const [k, el] of meters) {
+      levels[k] = k === "send" && !state.micOn ? 0 : speech(levels[k]);
       el.style.width = `${Math.round(levels[k] * 100)}%`;
-      const active = k === "send" ? true : Number(k.slice(4)) === state.selected;
-      el.classList.toggle("idle", !active);
     }
   }
   render();
-  if (reduced) { step(); } else { step(); setInterval(step, 110); }
+  step();
+  if (!reduced) setInterval(step, 110);
 </script>
