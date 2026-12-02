@@ -43,6 +43,9 @@ enum PanelWindow {
 enum PanelAnimation {
     static let duration = 0.22
     static let curve = Animation.easeInOut(duration: duration)
+    /// SF Symbol swaps at twice the system's speed (about 0.25 s instead of 0.5), in step
+    /// with the rest of the panel.
+    static var symbolSwap: ContentTransition { .symbolEffect(.replace, options: .speed(2)) }
 }
 
 /// The menu bar window doesn't follow its content's height by itself (and with `minHeight: 0`
@@ -101,7 +104,7 @@ struct HeaderBar: View {
             // The system's symbol replace effect, in a fixed frame.
             Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
                 .font(.system(size: 15))
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(PanelAnimation.symbolSwap)
                 .frame(width: 18, height: 18)
             // Text swaps blur out and in (the system's blurReplace). Old and new overlap in a
             // ZStack, so the header keeps its height while they cross.
@@ -533,7 +536,8 @@ struct VolumeControl: View {
     var body: some View {
         HStack(spacing: 4) {
             Button {
-                model.setMuted(peer.id, !peer.muted)
+                // Animated, so the slider's knob slides to 0 (or back) as the icon swaps.
+                withAnimation(PanelAnimation.curve) { model.setMuted(peer.id, !peer.muted) }
             } label: {
                 SwapSymbol(peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                            among: ["speaker.wave.2.fill", "speaker.slash.fill"])
@@ -542,20 +546,42 @@ struct VolumeControl: View {
             }
             .buttonStyle(.plain)
             .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
-            Slider(value: Binding(get: { dragging ?? (peer.muted ? 0 : Double(peer.gain)) },
-                                  set: { v in
-                                      dragging = v
-                                      if peer.muted { model.setMuted(peer.id, false) }
-                                      model.setGain(peer.id, Float(v))
-                                  }),
-                   in: 0...2,
-                   onEditingChanged: { editing in if !editing { dragging = nil } })
+            VolumeSlider(value: dragging ?? (peer.muted ? 0 : Double(peer.gain))) { v in
+                dragging = v
+                if peer.muted { model.setMuted(peer.id, false) }
+                model.setGain(peer.id, Float(v))
+            } onEditingChanged: { editing in
+                if !editing { dragging = nil }
+            }
                 .controlSize(.mini)
                 .frame(width: 64)
                 .opacity(showSlider ? (peer.muted ? 0.5 : 1) : 0)
                 .allowsHitTesting(showSlider)
                 .help(L("音量", "Volume"))
         }
+    }
+}
+
+/// The volume slider, 0–2× (1 = as sent). Its value is animatable: when a change comes in an
+/// animation (muting, unmuting) the knob slides there; while dragging it follows the pointer.
+struct VolumeSlider: View, Animatable {
+    var value: Double
+    let onChange: (Double) -> Void
+    let onEditingChanged: (Bool) -> Void
+
+    init(value: Double, onChange: @escaping (Double) -> Void, onEditingChanged: @escaping (Bool) -> Void) {
+        self.value = value
+        self.onChange = onChange
+        self.onEditingChanged = onEditingChanged
+    }
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        Slider(value: Binding(get: { value }, set: onChange), in: 0...2, onEditingChanged: onEditingChanged)
     }
 }
 
@@ -659,7 +685,7 @@ struct MicRow: View {
             } label: {
                 Image(systemName: model.sender.sending ? "mic.fill" : "mic.slash")
                     .font(.system(size: 14))
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(PanelAnimation.symbolSwap)
                     .frame(width: 26, height: 22)
                     .foregroundStyle(model.sender.sending ? Color.accentColor : Color.secondary)
                     .background(RoundedRectangle(cornerRadius: 6)
@@ -667,7 +693,7 @@ struct MicRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .animation(.snappy, value: model.sender.sending)
+            .animation(PanelAnimation.curve, value: model.sender.sending)
             .help(model.sender.sending ? L("关闭麦克风", "Turn microphone off") : L("打开麦克风", "Turn microphone on"))
         }
         // Devices may have been plugged in or out since the panel was last open.
@@ -807,9 +833,9 @@ struct SwapSymbol: View {
     var body: some View {
         ZStack {
             ForEach(all, id: \.self) { Image(systemName: $0).hidden() }
-            Image(systemName: name).contentTransition(.symbolEffect(.replace))
+            Image(systemName: name).contentTransition(PanelAnimation.symbolSwap)
         }
-        .animation(.snappy, value: name)
+        .animation(PanelAnimation.curve, value: name)
     }
 }
 
