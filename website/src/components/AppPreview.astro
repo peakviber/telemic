@@ -1,7 +1,7 @@
 ---
 // The Telemic menu bar window, rebuilt in HTML/CSS. It follows the redesigned panel
 // (header with the receiver name, mic picker + mic switch, single-choice "listen to"
-// list ending in Mute, "Send | Receive" switch at the bottom, one ⋯ menu per role).
+// list ending in "Stop receiving", own address row, "Send | Receive" switch at the bottom, one ⋯ menu per role).
 // Keep it in step with macos/App/Sources/Views.swift when the panel changes.
 // Glyphs are drawn here, not SF Symbols, whose license doesn't cover use on a website.
 const icons = {
@@ -18,7 +18,7 @@ type Item = [string, string?];
 const tail: Item[] = [["", "sep"], ["Copy diagnostics"], ["Check for Updates…"], ["Check for Updates Automatically", "check-on"], ["", "sep"], ["Quit Telemic", "quit"]];
 const senderMenu: Item[] = [["Open at login", "check-on"], ...tail];
 const receiverMenu: Item[] = [
-  ["Copy address (100.101.12.7:47810)"], ["Only accept devices on the Tailnet", "check-on"], ["Driver", "sub"], ["", "sep"],
+  ["Only accept devices on the Tailnet", "check-on"], ["Driver", "sub"], ["", "sep"],
   ["Open at login", "check-on"], ...tail,
 ];
 const menus = { send: senderMenu, receive: receiverMenu };
@@ -68,10 +68,11 @@ const senders = ["MacBook Air", "Mac mini"];
         <button class="tm-row tm-mute" type="button" role="radio" data-pick="mute" aria-checked="false">
           <span class="tm-row-top">
             <span class="tm-icon tm-check" set:html={icons.check} />
-            <span class="tm-name">Mute</span>
+            <span class="tm-name">Stop receiving</span>
           </span>
         </button>
       </div>
+      <div class="tm-addr"><span>Address · <code>100.101.12.7:47810</code></span><button type="button" class="tm-copy">Copy</button></div>
     </div>
 
     <!-- Footer: role switch -->
@@ -127,7 +128,7 @@ const senders = ["MacBook Air", "Mac mini"];
       r.classList.toggle("selected", sel);
       r.setAttribute("aria-checked", String(sel));
     });
-    document.getElementById("tm-recv-title")!.textContent = state.listen === "mute" ? "Muted" : "Receiving";
+    document.getElementById("tm-recv-title")!.textContent = state.listen === "mute" ? "Not receiving" : "Receiving";
     if (glyph) glyph.dataset.icon = state.role === "send"
       ? (state.micOn ? "send-on" : "send-off")
       : (state.listen === "mute" ? "receive-idle" : "receive-on");
@@ -153,6 +154,11 @@ const senders = ["MacBook Air", "Mac mini"];
     menu.hidden = !show;
     if (show) b.setAttribute("aria-expanded", "true");
   }));
+  panel.querySelector<HTMLButtonElement>(".tm-copy")?.addEventListener("click", (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.textContent = "Copied";
+    setTimeout(() => (b.textContent = "Copy"), 1500);
+  });
   panel.querySelectorAll<HTMLElement>(".tm-menu li[role=menuitem]").forEach((li) => li.addEventListener("click", (e) => {
     e.stopPropagation();
     const kind = li.dataset.kind;
