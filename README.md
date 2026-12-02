@@ -97,8 +97,8 @@ The release text becomes the notes in the update window; anything below a line `
 copies never replace themselves.
 
 Layout (all under `macos/`): `App/` (menu bar app, SwiftUI), `Driver/` (Core Audio AudioServerPlugIn, C),
-`Tests/Unit/`, `Tools/telemic-feed` (push speech/tones into the driver, meter its input),
-`Tools/icon` (draws the app icon).
+`Tests/Unit/`, `Tools/telemic-feed` (push speech/tones into the driver, meter its input).
+Icons come from `brand/telemic.svg`: run `swift brand/make-assets.swift` to regenerate them.
 
 ## Uninstall
 

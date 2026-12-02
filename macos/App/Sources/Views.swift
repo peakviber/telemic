@@ -619,7 +619,34 @@ struct MenuBarLabel: View {
     @ObservedObject var live: LiveStore
 
     var body: some View {
-        Image(systemName: model.menuIcon(receiving: live.receiver.receiving))
+        Image(nsImage: MenuBarIcon.image(model.menuIcon(receiving: live.receiver.receiving)))
+    }
+}
+
+/// The menu bar silhouettes from `Contents/Resources/MenuBar`, as template images so
+/// macOS tints them for light and dark menu bars.
+enum MenuBarIcon {
+    private static var cache: [String: NSImage] = [:]
+
+    static func image(_ name: String) -> NSImage {
+        if let image = cache[name] { return image }
+        // name.png is 1x, name@2x.png is 2x; both go into one image sized in points.
+        let reps = ["", "@2x"].compactMap { suffix in
+            Bundle.main.url(forResource: name + suffix, withExtension: "png", subdirectory: "MenuBar")
+                .flatMap { NSImageRep(contentsOf: $0) }
+        }
+        let image: NSImage
+        if let base = reps.first {
+            let size = NSSize(width: base.pixelsWide, height: base.pixelsHigh)
+            image = NSImage(size: size)
+            for rep in reps { rep.size = size; image.addRepresentation(rep) }
+        } else {
+            image = NSImage(systemSymbolName: "mic", accessibilityDescription: nil)!
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Telemic"
+        cache[name] = image
+        return image
     }
 }
 

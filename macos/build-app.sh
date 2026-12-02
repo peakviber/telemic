@@ -17,6 +17,7 @@ cp App/Info.plist "$APP/Contents/Info.plist"
 cp -R "$OUT/Telemic.driver" "$APP/Contents/Resources/Telemic.driver"
 cp -R App/Resources/*.lproj "$APP/Contents/Resources/"
 cp App/Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp -R App/Resources/MenuBar "$APP/Contents/Resources/MenuBar"
 mkdir -p "$APP/Contents/Frameworks"
 cp -R Vendor/Sparkle/Sparkle.framework "$APP/Contents/Frameworks/"
 
