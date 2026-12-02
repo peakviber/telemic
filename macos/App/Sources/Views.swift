@@ -361,7 +361,7 @@ struct PendingCard: View {
 struct PeerRow: View {
     @EnvironmentObject var model: AppModel
     let peer: ReceiverEngine.PeerView
-    @State private var hovering = false
+    @StateObject private var hovering = ViewState(false)
 
     private var selected: Bool { model.receiver.selected == peer.id && peer.online }
 
@@ -379,7 +379,7 @@ struct PeerRow: View {
                 }
                 Spacer()
                 if selected {
-                    if hovering || peer.muted { VolumeControl(peer: peer, showSlider: hovering) }
+                    if hovering.value || peer.muted { VolumeControl(peer: peer, showSlider: hovering.value) }
                 } else {
                     Circle()
                         .fill(peer.online ? Color.green : Color.secondary.opacity(0.6))
@@ -395,7 +395,7 @@ struct PeerRow: View {
         .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.primary.opacity(0.06) : Color.clear))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover { hovering.value = $0 }
         .onTapGesture { if peer.online, !selected { model.select(peer.id) } }
         .help(peer.online && !selected ? L("点击收听这一台", "Click to listen to this one") : "")
         .contextMenu { SenderContextMenu(peer: peer) }
@@ -407,7 +407,7 @@ struct VolumeControl: View {
     @EnvironmentObject var model: AppModel
     let peer: ReceiverEngine.PeerView
     let showSlider: Bool
-    @State private var dragging: Double?
+    @StateObject private var dragging = ViewState<Double?>(nil)
 
     var body: some View {
         HStack(spacing: 4) {
@@ -420,14 +420,14 @@ struct VolumeControl: View {
             .buttonStyle(.plain)
             .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
             if showSlider {
-                Slider(value: Binding(get: { dragging ?? (peer.muted ? 0 : Double(peer.gain)) },
+                Slider(value: Binding(get: { dragging.value ?? (peer.muted ? 0 : Double(peer.gain)) },
                                       set: { v in
-                                          dragging = v
+                                          dragging.value = v
                                           if peer.muted { model.setMuted(peer.id, false) }
                                           model.setGain(peer.id, Float(v))
                                       }),
                        in: 0...2,
-                       onEditingChanged: { editing in if !editing { dragging = nil } })
+                       onEditingChanged: { editing in if !editing { dragging.value = nil } })
                     .controlSize(.mini)
                     .frame(width: 64)
                     .opacity(peer.muted ? 0.5 : 1)
@@ -617,7 +617,7 @@ struct ReceiverButton: View {
     let name: String
     let endpoint: Endpoint
     var onRemove: (() -> Void)? = nil
-    @State private var hovering = false
+    @StateObject private var hovering = ViewState(false)
 
     var body: some View {
         HStack(spacing: 6) {
@@ -632,7 +632,7 @@ struct ReceiverButton: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if let onRemove, hovering {
+            if let onRemove, hovering.value {
                 Button(action: onRemove) {
                     Image(systemName: "xmark").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }
@@ -642,9 +642,19 @@ struct ReceiverButton: View {
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(hovering ? 0.08 : 0.05)))
-        .onHover { hovering = $0 }
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(hovering.value ? 0.08 : 0.05)))
+        .onHover { hovering.value = $0 }
     }
+}
+
+// MARK: - View state
+
+/// A view's own small piece of state (hover, a slider mid-drag). `@State` is a macro in newer
+/// SDKs and the Command Line Tools ship without its compiler plugin, so the build only needs
+/// plain property wrappers: this object, held with `@StateObject`.
+final class ViewState<Value>: ObservableObject {
+    @Published var value: Value
+    init(_ value: Value) { self.value = value }
 }
 
 // MARK: - Live meters
