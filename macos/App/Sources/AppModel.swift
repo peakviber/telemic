@@ -73,11 +73,12 @@ final class AppModel: ObservableObject {
     private func activate() {
         receiverEngine?.stop(); receiverEngine = nil
         senderEngine?.stop(); senderEngine = nil
+        receiverSent = 0; senderSent = 0
         switch role {
         case .receive:
             refreshDriver()
             let e = ReceiverEngine()
-            e.onUpdate = { [weak self] s in if self?.receiver != s { self?.receiver = s } }
+            e.onUpdate = { [weak self] s in self?.apply(s) }
             e.onLive = { [weak self] l in if self?.live.receiver != l { self?.live.receiver = l } }
             e.onPending = { [weak self] id, name, fp in self?.notifier.post(id: id, name: name, fingerprint: fp) }
             e.start()
@@ -85,7 +86,7 @@ final class AppModel: ObservableObject {
         case .send:
             refreshInputs()
             let e = SenderEngine()
-            e.onUpdate = { [weak self] s in if self?.sender != s { self?.sender = s } }
+            e.onUpdate = { [weak self] s in self?.apply(s) }
             e.onLive = { [weak self] l in if self?.live.sender != l { self?.live.sender = l } }
             e.start()
             senderEngine = e
@@ -93,6 +94,45 @@ final class AppModel: ObservableObject {
         case nil:
             break
         }
+    }
+
+    // MARK: Instant feedback
+    //
+    // A click changes the panel right away (optimistically) and then tells the engine, which
+    // works on its own queue and answers with a snapshot. Snapshots taken before the engine
+    // saw the click would briefly undo it, so they're dropped (for at most a second).
+
+    private var receiverSent = 0, receiverSentAt = Date.distantPast
+    private var senderSent = 0, senderSentAt = Date.distantPast
+
+    private func apply(_ s: ReceiverEngine.Snapshot) {
+        if s.actions < receiverSent, Date().timeIntervalSince(receiverSentAt) < 1 { return }
+        if receiver != s { receiver = s }
+    }
+
+    private func apply(_ s: SenderEngine.Snapshot) {
+        if s.actions < senderSent, Date().timeIntervalSince(senderSentAt) < 1 { return }
+        if sender != s { sender = s }
+    }
+
+    private func onReceiver(_ edit: (inout ReceiverEngine.Snapshot) -> Void, _ send: (ReceiverEngine) -> Void) {
+        guard let e = receiverEngine else { return }
+        receiverSent += 1
+        receiverSentAt = Date()
+        edit(&receiver)
+        send(e)
+    }
+
+    private func onSender(_ edit: (inout SenderEngine.Snapshot) -> Void, _ send: (SenderEngine) -> Void) {
+        guard let e = senderEngine else { return }
+        senderSent += 1
+        senderSentAt = Date()
+        edit(&sender)
+        send(e)
+    }
+
+    private static func editPeer(_ s: inout ReceiverEngine.Snapshot, _ id: UUID, _ edit: (inout ReceiverEngine.PeerView) -> Void) {
+        if let i = s.peers.firstIndex(where: { $0.id == id }) { edit(&s.peers[i]) }
     }
 
     // MARK: Receiver
@@ -113,13 +153,51 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.copied = false }
     }
 
-    func decide(_ id: UUID, approve: Bool) { receiverEngine?.decide(id, approve: approve) }
-    func forget(_ id: UUID) { receiverEngine?.forget(id) }
-    func select(_ id: UUID) { receiverEngine?.select(id) }
-    func stopReceiving() { receiverEngine?.stopReceiving() }
-    func setMuted(_ id: UUID, _ on: Bool) { receiverEngine?.setMuted(id, on) }
-    func setGain(_ id: UUID, _ g: Float) { receiverEngine?.setGain(id, g) }
-    func setTailnetOnly(_ on: Bool) { receiverEngine?.setTailnetOnly(on) }
+    func decide(_ id: UUID, approve: Bool) {
+        onReceiver({ s in
+            if approve {
+                Self.editPeer(&s, id) { $0.approval = .approved }
+                if s.selected == nil, !s.stopped { s.selected = id }
+            } else {
+                s.peers.removeAll { $0.id == id }
+            }
+        }) { $0.decide(id, approve: approve) }
+    }
+
+    func forget(_ id: UUID) {
+        onReceiver({ s in
+            s.peers.removeAll { $0.id == id }
+            if s.selected == id { s.selected = nil }
+        }) { $0.forget(id) }
+    }
+
+    func select(_ id: UUID) {
+        onReceiver({ s in
+            s.selected = id
+            s.stopped = false
+            for i in s.peers.indices { s.peers[i].audible = s.peers[i].id == id && s.peers[i].approval == .approved }
+        }) { $0.select(id) }
+    }
+
+    func stopReceiving() {
+        onReceiver({ s in
+            s.selected = nil
+            s.stopped = true
+            for i in s.peers.indices { s.peers[i].audible = false }
+        }) { $0.stopReceiving() }
+    }
+
+    func setMuted(_ id: UUID, _ on: Bool) {
+        onReceiver({ Self.editPeer(&$0, id) { $0.muted = on } }) { $0.setMuted(id, on) }
+    }
+
+    func setGain(_ id: UUID, _ g: Float) {
+        onReceiver({ Self.editPeer(&$0, id) { $0.gain = abs(g - 1) < 0.01 ? 1 : max(0, min(2, g)) } }) { $0.setGain(id, g) }
+    }
+
+    func setTailnetOnly(_ on: Bool) {
+        onReceiver({ $0.tailnetOnly = on }) { $0.setTailnetOnly(on) }
+    }
 
     /// Asks for a new name in a small dialog; an empty name goes back to the sender's own.
     func rename(_ peer: ReceiverEngine.PeerView) {
@@ -135,7 +213,8 @@ final class AppModel: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
         if alert.runModal() == .alertFirstButtonReturn {
-            receiverEngine?.rename(peer.id, to: field.stringValue)
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            onReceiver({ Self.editPeer(&$0, peer.id) { $0.alias = name.isEmpty ? nil : name } }) { $0.rename(peer.id, to: name) }
         }
     }
 
@@ -173,17 +252,41 @@ final class AppModel: ObservableObject {
         guard let e = Endpoint.parse(manualAddress) else { manualError = true; return }
         manualError = false
         manualAddress = ""
-        senderEngine?.setTarget(e)
+        connect(e)
     }
 
-    func connect(_ e: Endpoint) { senderEngine?.setTarget(e) }
-    func disconnect() { senderEngine?.setTarget(nil) }
-    func setSending(_ on: Bool) { senderEngine?.setSending(on) }
-    func discover() { senderEngine?.discover() }
-    func trustNewKey() { senderEngine?.trustNewKey() }
-    func removeSaved(_ e: Endpoint) { senderEngine?.removeSaved(e) }
-    func clearSaved() { senderEngine?.clearSaved() }
-    func setInput(_ uid: String?) { senderEngine?.setInput(uid: uid) }
+    func connect(_ e: Endpoint) {
+        onSender({ s in
+            s.target = e
+            s.receiverName = s.saved.first { $0.endpoint == e }?.name ?? s.discovered.first { $0.endpoint == e }?.name
+            s.receiverVersion = .unknown
+            s.fingerprint = nil
+            s.link = .connecting
+            s.hadContact = false
+            s.deniedBy = nil
+            s.warning = nil
+        }) { $0.setTarget(e) }
+    }
+
+    /// Back to the picker, which starts a fresh search.
+    func disconnect() {
+        onSender({ s in
+            s.target = nil
+            s.receiverName = nil
+            s.link = .noTarget
+            s.hadContact = false
+            s.deniedBy = nil
+            s.warning = nil
+        }) { $0.setTarget(nil) }
+        discover()
+    }
+
+    func setSending(_ on: Bool) { onSender({ $0.sending = on }) { $0.setSending(on) } }
+    func discover() { onSender({ $0.discovering = true; $0.discovered = [] }) { $0.discover() } }
+    func trustNewKey() { onSender({ $0.link = .connecting }) { $0.trustNewKey() } }
+    func removeSaved(_ e: Endpoint) { onSender({ $0.saved.removeAll { $0.endpoint == e } }) { $0.removeSaved(e) } }
+    func clearSaved() { onSender({ $0.saved.removeAll() }) { $0.clearSaved() } }
+    func setInput(_ uid: String?) { onSender({ $0.inputUID = uid }) { $0.setInput(uid: uid) } }
     func refreshInputs() { inputs = AudioDevices.inputs() }
 
     // MARK: Diagnostics

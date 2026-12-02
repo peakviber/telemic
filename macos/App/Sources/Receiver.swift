@@ -32,6 +32,7 @@ final class ReceiverEngine {
         var port: UInt16 = Wire.defaultPort
         var selected: UUID?
         var stopped = false          // the user pressed "Stop receiving"; nothing is picked automatically
+        var actions = 0              // user actions handled so far (the app drops snapshots older than its last one)
         var tailnetOnly = false
         var peers: [PeerView] = []
     }
@@ -204,10 +205,22 @@ final class ReceiverEngine {
 
     // MARK: User actions
 
+    private var actions = 0
+
+    /// Runs a user action on the engine queue, then publishes right away instead of on the
+    /// next 100 ms tick, and counts it so the app can tell which snapshots already include it.
+    private func userAction(_ body: @escaping () -> Void) {
+        q.async { [self] in
+            body()
+            actions += 1
+            publish()
+        }
+    }
+
     /// Allow remembers the sender. Deny turns down this one request: the sender is told,
     /// the request disappears, and nothing is remembered, so it can ask again later.
     func decide(_ id: UUID, approve: Bool) {
-        q.async { [self] in
+        userAction { [self] in
             guard let p = peers[id] else { return }
             Log.info("\(approve ? "approved" : "denied") \(p.name) (\(Crypto.fingerprint(p.publicKey)))")
             guard approve else {
@@ -225,7 +238,7 @@ final class ReceiverEngine {
 
     /// Removes a sender and its approval; it will have to ask again.
     func forget(_ id: UUID) {
-        q.async { [self] in
+        userAction { [self] in
             guard let p = peers[id] else { return }
             approvals[p.publicKey.base64EncodedString()] = nil
             saveApprovals()
@@ -239,7 +252,7 @@ final class ReceiverEngine {
     }
 
     func select(_ id: UUID) {
-        q.async { [self] in
+        userAction { [self] in
             setStopped(false)
             setSelected(id)
             peers.values.forEach { reply(to: $0) }
@@ -248,7 +261,7 @@ final class ReceiverEngine {
 
     /// Listen to nobody until the user picks a sender again.
     func stopReceiving() {
-        q.async { [self] in
+        userAction { [self] in
             setStopped(true)
             setSelected(nil)
             peers.values.forEach { reply(to: $0) }
@@ -257,7 +270,7 @@ final class ReceiverEngine {
     }
 
     func setMuted(_ id: UUID, _ on: Bool) {
-        q.async { [self] in
+        userAction { [self] in
             if on { muted.insert(id) } else { muted.remove(id) }
             defaults.set(muted.map(\.uuidString), forKey: "receiver.muted")
             if let p = peers[id] { reply(to: p) }
@@ -265,14 +278,14 @@ final class ReceiverEngine {
     }
 
     func setGain(_ id: UUID, _ g: Float) {
-        q.async { [self] in
+        userAction { [self] in
             gains[id] = abs(g - 1) < 0.01 ? nil : max(0, min(2, g))
             saveGains()
         }
     }
 
     func rename(_ id: UUID, to name: String?) {
-        q.async { [self] in
+        userAction { [self] in
             let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
             aliases[id] = (trimmed?.isEmpty ?? true) ? nil : trimmed
             saveAliases()
@@ -280,7 +293,7 @@ final class ReceiverEngine {
     }
 
     func setTailnetOnly(_ on: Bool) {
-        q.async { [self] in
+        userAction { [self] in
             tailnetOnly = on
             defaults.set(on, forKey: "receiver.tailnetOnly")
         }
@@ -518,6 +531,7 @@ final class ReceiverEngine {
         s.port = port
         s.selected = selected
         s.stopped = stopped
+        s.actions = actions
         s.tailnetOnly = tailnetOnly
         s.peers = peers.values
             .map { p in

@@ -35,6 +35,7 @@ final class SenderEngine {
         var link: Link = .noTarget
         var hadContact = false       // this session got an answer before (so "connecting" means "retrying")
         var deniedBy: String?        // the receiver that just turned us down (shown once on the picker)
+        var actions = 0              // user actions handled so far (the app drops snapshots older than its last one)
         var sending = false          // microphone switch on
         var warning: String?
         var micDenied = false
@@ -166,8 +167,20 @@ final class SenderEngine {
 
     // MARK: User actions
 
-    func setTarget(_ e: Endpoint?) {
+    private var actions = 0
+
+    /// Runs a user action on the engine queue, then publishes right away instead of on the
+    /// next 100 ms tick, and counts it so the app can tell which snapshots already include it.
+    private func userAction(_ body: @escaping () -> Void) {
         q.async { [self] in
+            body()
+            actions += 1
+            publish()
+        }
+    }
+
+    func setTarget(_ e: Endpoint?) {
+        userAction { [self] in
             deniedBy = nil
             setTargetLocked(e)
             UserDefaults.standard.set(e?.description, forKey: "sender.target")
@@ -177,7 +190,7 @@ final class SenderEngine {
     }
 
     func setSending(_ on: Bool) {
-        q.async { [self] in
+        userAction { [self] in
             switchOn = on
             UserDefaults.standard.set(on, forKey: "sender.sending")
             updateCapture()
@@ -185,7 +198,7 @@ final class SenderEngine {
     }
 
     func setInput(uid: String?) {
-        q.async { [self] in
+        userAction { [self] in
             inputUID = uid
             UserDefaults.standard.set(uid, forKey: "sender.inputUID")
             if engine != nil { stopCapture(); startCapture() }
@@ -193,14 +206,14 @@ final class SenderEngine {
     }
 
     func removeSaved(_ e: Endpoint) {
-        q.async { [self] in
+        userAction { [self] in
             saved.removeAll { $0.endpoint == e }
             saveSaved()
         }
     }
 
     func clearSaved() {
-        q.async { [self] in
+        userAction { [self] in
             saved.removeAll()
             saveSaved()
         }
@@ -208,7 +221,7 @@ final class SenderEngine {
 
     /// The receiver's key changed (reinstalled, or someone else answering). Accept the new one.
     func trustNewKey() {
-        q.async { [self] in
+        userAction { [self] in
             guard let t = target else { return }
             pins[t.description] = nil
             UserDefaults.standard.set(pins, forKey: "sender.pins")
@@ -222,7 +235,7 @@ final class SenderEngine {
 
     /// Looks for receivers on the Tailnet and the local network, on every port a receiver may use.
     func discover() {
-        q.async { [self] in
+        userAction { [self] in
             discovering = true
             discovered.removeAll()
             let hosts = Tailnet.peers().filter { $0.online && $0.os == "macOS" }.map(\.ip) + ["255.255.255.255"]
@@ -494,6 +507,7 @@ final class SenderEngine {
         s.link = link
         s.hadContact = statuses > 0
         s.deniedBy = deniedBy
+        s.actions = actions
         s.sending = switchOn
         s.warning = warning
         s.micDenied = micDenied
