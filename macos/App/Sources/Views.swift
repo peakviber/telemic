@@ -51,7 +51,7 @@ struct HeaderBar: View {
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
                 .font(.system(size: 15))
-                .frame(width: 18)
+                .frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 1) {
                 if model.senderConnected {
                     HStack(spacing: 4) {
@@ -297,10 +297,11 @@ struct CopyableAddress: View {
         } label: {
             HStack(spacing: 5) {
                 Text(model.receiverAddress).font(.system(.caption, design: .monospaced))
+                // Fixed box: the copy and checkmark symbols differ in size.
                 Image(systemName: model.copied ? "checkmark" : "doc.on.doc")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .frame(width: 12)
+                    .frame(width: 12, height: 12)
                     .opacity(hovering.value || model.copied ? 1 : 0)
             }
             .padding(.horizontal, 6)
@@ -451,10 +452,10 @@ struct VolumeControl: View {
             Button {
                 model.setMuted(peer.id, !peer.muted)
             } label: {
-                // Fixed width: the muted and unmuted symbols differ in width.
+                // Fixed box: the muted and unmuted symbols differ in size.
                 Image(systemName: peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(.secondary)
-                    .frame(width: 20, alignment: .center)
+                    .frame(width: 20, height: 16)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -608,9 +609,15 @@ struct ReceiverPicker: View {
                     }
                 }
             }
-            TitledSection(title: L("附近的接收端", "Nearby receivers"), trailing: model.sender.discovering ? nil : AnyView(
-                Button { model.discover() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.plain).help(L("重新搜索", "Search again")))) {
+            // The refresh button is always laid out (hidden while searching) so the header doesn't jump.
+            TitledSection(title: L("附近的接收端", "Nearby receivers"), trailing: AnyView(
+                Button { model.discover() } label: {
+                    Image(systemName: "arrow.clockwise").font(.caption).frame(width: 14, height: 14)
+                }
+                .buttonStyle(.plain)
+                .opacity(model.sender.discovering ? 0 : 1)
+                .allowsHitTesting(!model.sender.discovering)
+                .help(L("重新搜索", "Search again")))) {
                 if model.sender.discovering {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
@@ -671,11 +678,16 @@ struct ReceiverButton: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if let onRemove, hovering.value {
+            if let onRemove {
+                // Always laid out, only hidden, so the address doesn't slide over on hover.
                 Button(action: onRemove) {
                     Image(systemName: "xmark").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        .frame(width: 12, height: 12)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .opacity(hovering.value ? 1 : 0)
+                .allowsHitTesting(hovering.value)
                 .help(L("从列表移除", "Remove from list"))
             }
         }
