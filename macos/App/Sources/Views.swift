@@ -33,6 +33,11 @@ struct MenuView: View {
     }
 }
 
+/// The menu bar panel's window, once it has been shown (found by FitWindowToContent).
+enum PanelWindow {
+    static weak var current: NSWindow?
+}
+
 /// One timing for every panel transition, so SwiftUI's content and the window's frame
 /// (animated by AppKit) move together.
 enum PanelAnimation {
@@ -65,6 +70,7 @@ private struct FitWindowToContent: NSViewRepresentable {
             guard height > 0, let w = view.window else { return }
             if c.window !== w {
                 c.window = w
+                PanelWindow.current = w
                 c.shownAt = Date()
                 if let o = c.observer { NotificationCenter.default.removeObserver(o) }
                 c.observer = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,

@@ -254,6 +254,7 @@ final class AppModel: ObservableObject {
                 s.peers.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }   // as the engine does
             }) { $0.rename(peer.id, to: name) }
         }
+        reopenPanel()
     }
 
     func refreshDriver() { driver = DriverManager.status() }
@@ -471,16 +472,23 @@ final class AppModel: ObservableObject {
             // The segmented control already moved; redraw it back to the current role.
             DispatchQueue.main.async { self.objectWillChange.send() }
         }
+        reopenPanel()
+    }
+
+    /// An alert takes the focus, and the menu bar panel closes when it loses it. Whatever the
+    /// answer, bring the panel back so the user stays where they were.
+    private func reopenPanel() {
+        DispatchQueue.main.async { self.openPanel() }
     }
 
     /// Opens the menu bar panel, as if the icon were clicked. MenuBarExtra has no API for
     /// this, so find our status item's button and click it.
     func openPanel() {
+        // Already open: clicking the icon again would close it.
+        if PanelWindow.current?.isVisible == true { return }
         NSApp.activate(ignoringOtherApps: true)
         for w in NSApp.windows where w.className.contains("NSStatusBarWindow") {
             if w.isVisible, let button = findStatusButton(in: w.contentView) {
-                // Already open: the panel window is key; clicking again would close it.
-                if NSApp.windows.contains(where: { $0.isVisible && $0.className.contains("MenuBarExtraWindow") }) { return }
                 button.performClick(nil)
                 return
             }
