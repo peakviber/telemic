@@ -33,18 +33,25 @@ struct MenuView: View {
     }
 }
 
-/// A text or symbol swap: the old one blurs and fades out while the new one comes into focus.
-/// A small blur on a few glyphs for 0.22 s, drawn by Core Animation: no measurable cost.
+/// A text or symbol swap: the old one blurs, shrinks a little and fades out while the new one
+/// comes into focus. The same idea as Apple's `.blurReplace` transition and SF Symbols' replace
+/// effect (macOS 14+), written out so it also runs on macOS 13. A small blur on a few glyphs
+/// for 0.22 s, drawn by Core Animation: no measurable cost.
 private struct BlurFade: ViewModifier {
     let active: Bool
+    let anchor: UnitPoint
     func body(content: Content) -> some View {
-        content.blur(radius: active ? 6 : 0).opacity(active ? 0 : 1)
+        content
+            .blur(radius: active ? 5 : 0)
+            .scaleEffect(active ? 0.95 : 1, anchor: anchor)
+            .opacity(active ? 0 : 1)
     }
 }
 
 extension AnyTransition {
-    static var blurFade: AnyTransition {
-        .modifier(active: BlurFade(active: true), identity: BlurFade(active: false))
+    static var blurFade: AnyTransition { blurFade(anchor: .leading) }
+    static func blurFade(anchor: UnitPoint) -> AnyTransition {
+        .modifier(active: BlurFade(active: true, anchor: anchor), identity: BlurFade(active: false, anchor: anchor))
     }
 }
 
@@ -118,7 +125,7 @@ struct HeaderBar: View {
                 Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
                     .font(.system(size: 15))
                     .id(model.role)
-                    .transition(.blurFade)
+                    .transition(.blurFade(anchor: .center))
             }
             .frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 1) {
