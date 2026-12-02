@@ -6,6 +6,7 @@ struct TelemicApp: App {
 
     init() {
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
+        if SingleInstance.handOffToRunningCopy() { exit(0) }
         LegacyMigration.run()
         _model = StateObject(wrappedValue: AppModel())
     }

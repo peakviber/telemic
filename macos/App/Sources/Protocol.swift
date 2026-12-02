@@ -24,6 +24,9 @@ enum Wire {
     static let magic = Data("RMC2".utf8)
     static let defaultPort: UInt16 = 47810
     static let driverPort: UInt16 = 47811
+    /// A receiver listens on the first free one of these (47811 is the local driver port);
+    /// senders look for receivers on all of them.
+    static let receiverPorts: [UInt16] = [defaultPort] + Array(47812...47819)
 
     /// ping/pong (v0.4+): sender → receiver → sender, echoing an 8-byte timestamp for round-trip time.
     enum Kind: UInt8 { case hello = 1, status = 2, audio = 3, discover = 4, announce = 5, audioRed = 6, ping = 7, pong = 8, version = 9 }

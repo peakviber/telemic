@@ -1,7 +1,8 @@
 import SwiftUI
 
-// Layout rule: the panel shows state plus the one main action. Settings live in the ⋯ menu,
-// and diagnostics or warnings appear only when something actually needs attention.
+// Layout: a title that says what's going on (with its one action on the right), the
+// content for this role, and a bottom row with the 发送 | 接收 switch and the ⋯ menu.
+// Settings live in ⋯; warnings appear only when something actually needs attention.
 
 struct MenuView: View {
     @EnvironmentObject var model: AppModel
@@ -15,6 +16,7 @@ struct MenuView: View {
             case .receive: ReceiverView()
             }
             if let err = model.loginError { Text(err).font(.caption).foregroundStyle(.red) }
+            Footer()
         }
         .padding(14)
         .frame(width: 320)
@@ -46,14 +48,85 @@ struct HeaderBar: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
             Image(systemName: model.role == .send ? "mic.fill" : (model.role == .receive ? "ear" : "mic.badge.plus"))
                 .font(.system(size: 15))
                 .frame(width: 18)
-            // Long Mac names wrap onto a second line instead of being cut off.
-            Text(model.statusTitle).font(.headline).lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(model.statusTitle)
+            VStack(alignment: .leading, spacing: 1) {
+                if model.senderConnected {
+                    HStack(spacing: 4) {
+                        Text(model.statusTitle).font(.headline)
+                        ReceiverMenu()
+                    }
+                } else {
+                    // Long Mac names wrap onto a second line instead of being cut off.
+                    Text(model.statusTitle).font(.headline).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(model.statusTitle)
+                }
+                if let sub = model.statusSubtitle {
+                    Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            accessory
+        }
+    }
+
+    /// The one action that belongs to the current state, at the title's right.
+    @ViewBuilder private var accessory: some View {
+        if model.role == .send, model.sender.target != nil,
+           [SenderEngine.Link.connecting, .pending, .noTarget].contains(model.sender.link) {
+            Button(L("取消连接", "Cancel")) { model.disconnect() }.controlSize(.small)
+        } else if model.receiving {
+            Button(L("停止接收", "Stop")) { model.stopReceiving() }.controlSize(.small)
+        }
+    }
+}
+
+/// The receiver's name in the title while connected: switch to a recent receiver, or disconnect.
+struct ReceiverMenu: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Menu {
+            let target = model.sender.target
+            if let target, !model.sender.saved.contains(where: { $0.endpoint == target }) {
+                Toggle("\(model.targetName) · \(target.host)", isOn: .constant(true))
+            }
+            ForEach(model.sender.saved) { s in
+                Toggle("\(s.name) · \(s.endpoint.host)", isOn: Binding(
+                    get: { s.endpoint == target },
+                    set: { _ in if s.endpoint != target { model.connect(s.endpoint) } }))
+            }
+            Divider()
+            Button(L("断开连接", "Disconnect")) { model.disconnect() }
+        } label: {
+            Text(model.targetName).font(.headline)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(L("换一台接收端，或断开连接", "Switch receivers or disconnect"))
+    }
+}
+
+// MARK: - Footer
+
+struct Footer: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack {
+            if let role = model.role {
+                // Switching may ask first (an alert), so do it outside the view update.
+                Picker("", selection: Binding(get: { role }, set: { r in DispatchQueue.main.async { model.requestSwitch(to: r) } })) {
+                    Text(L("发送", "Send")).tag(Role.send)
+                    Text(L("接收", "Receive")).tag(Role.receive)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
             Spacer()
             MoreMenu()
         }
@@ -65,18 +138,9 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu {
-            switch model.role {
-            case .receive: receiverItems
-            case .send: senderItems
-            case nil: EmptyView()
-            }
+            if model.role == .receive { receiverItems }
             Toggle(L("开机自动打开", "Open at login"),
                    isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
-            if let other = model.oppositeRole {
-                Button(other == .send ? L("切换为发送端…", "Switch to Sender…") : L("切换为接收端…", "Switch to Receiver…")) {
-                    model.confirmSwitch(to: other)
-                }
-            }
             Divider()
             Button(L("复制诊断信息", "Copy diagnostics")) { model.copyDiagnostics() }
             if Updates.shared.available {
@@ -98,40 +162,25 @@ struct MoreMenu: View {
     }
 
     @ViewBuilder private var receiverItems: some View {
-        Button(L("复制本机地址（\(model.receiverAddress)）", "Copy address (\(model.receiverAddress))")) { model.copyAddress() }
         Toggle(L("只接受 Tailnet 上的设备", "Only accept devices on the Tailnet"),
                isOn: Binding(get: { model.receiver.tailnetOnly }, set: { model.setTailnetOnly($0) }))
-        if case .ready(let v) = model.driver {
-            Menu(L("驱动", "Driver")) {
-                Text(L("Telemic 驱动 \(v)", "Telemic driver \(v)"))
-                Button(L("重新安装", "Reinstall")) { model.installDriver() }
-                Button(L("卸载", "Uninstall")) { model.uninstallDriver() }
-            }
+        Menu(L("驱动", "Driver")) {
+            Text(driverLine)
+            Button(model.driver == .notInstalled ? L("安装", "Install") : L("重新安装", "Reinstall")) { model.installDriver() }
+                .disabled(model.driverBusy)
+            Button(L("卸载", "Uninstall")) { model.uninstallDriver() }
+                .disabled(model.driverBusy || model.driver == .notInstalled)
         }
         Divider()
     }
 
-    @ViewBuilder private var senderItems: some View {
-        if model.sender.target != nil {
-            Menu(L("接收端", "Receiver")) {
-                ForEach(model.sender.saved) { s in
-                    Button((s.endpoint == model.sender.target ? "✓ " : "") + "\(s.name) · \(s.endpoint.description)") {
-                        model.connect(s.endpoint)
-                    }
-                }
-                Divider()
-                Button(L("连接其他接收端…", "Connect to another…")) { model.disconnect() }
-            }
+    private var driverLine: String {
+        switch model.driver {
+        case .ready(let v): return L("Telemic 驱动 \(v)", "Telemic driver \(v)")
+        case .notInstalled: return L("驱动未安装", "Driver not installed")
+        case .outdated(let installed, let bundled): return L("驱动需要更新（\(installed) → \(bundled)）", "Driver update available (\(installed) → \(bundled))")
+        case .installedButNotLoaded: return L("驱动没有加载", "Driver not loaded")
         }
-        Picker(L("输入设备", "Input"), selection: Binding(get: { model.sender.inputUID ?? "" },
-                                                          set: { model.setInput($0.isEmpty ? nil : $0) })) {
-            Text(L("系统默认", "System default")).tag("")
-            ForEach(model.inputs, id: \.uid) { Text($0.name).tag($0.uid) }
-        }
-        Toggle(L("语音增强（降噪 / 回声消除）", "Voice enhancement (noise / echo)"),
-               isOn: Binding(get: { model.sender.voiceProcessing }, set: { model.setVoiceProcessing($0) }))
-        Button(L("快捷键…", "Shortcuts…")) { model.openShortcuts() }
-        Divider()
     }
 }
 
@@ -173,88 +222,92 @@ struct RoleButton: View {
 }
 
 // MARK: - Receiver
+//
+// One panel for every state once the driver is ready: alerts (only when present), the
+// list of senders, and this Mac's address. Only the title and the checkmark change.
 
 struct ReceiverView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let approved = model.receiver.peers.filter { $0.approval == .approved }
-        let online = approved.filter(\.online)
-        let offline = approved.filter { !$0.online }
-        let pending = model.receiver.peers.filter { $0.approval == nil && $0.online }
-
         VStack(alignment: .leading, spacing: 10) {
-            // Things that need the user, each with its fix.
-            DriverSection()
-            if case .ready = model.driver, !model.telemicIsDefault {
-                Notice(icon: "exclamationmark.triangle.fill", text: L("Telemic 不是系统默认输入", "Telemic isn't the default input"),
-                       button: L("修复", "Fix")) { model.makeTelemicDefault() }
-            }
-            if let err = model.receiver.error {
+            if !model.driverReady {
+                DriverCard()
+            } else if let err = model.receiver.error {
+                // Nobody can reach this Mac, so there's no list or address to show.
                 Notice(icon: "exclamationmark.triangle.fill", text: err)
-            }
-            ForEach(pending) { p in PendingCard(peer: p) }
-
-            if approved.isEmpty {
-                EmptyReceiver()
             } else {
-                VStack(spacing: 2) {
-                    ForEach(online) { p in SenderRow(peer: p, count: approved.count) }
-                    ForEach(offline) { p in OfflineRow(peer: p) }
+                let approved = model.approvedPeers
+                let online = approved.filter(\.online)
+                let pending = model.pendingPeers
+                if !online.isEmpty, !model.telemicIsDefault {
+                    Notice(icon: "exclamationmark.triangle.fill", text: L("Telemic 不是系统默认输入", "Telemic isn't the default input"),
+                           button: L("修复", "Fix")) { model.makeTelemicDefault() }
                 }
+                ForEach(pending) { p in PendingCard(peer: p) }
+
+                VStack(spacing: 2) {
+                    if approved.isEmpty {
+                        Text(L("还没有发送端", "No senders yet"))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 3).padding(.horizontal, 8)
+                    }
+                    ForEach(online + approved.filter { !$0.online }) { p in PeerRow(peer: p) }
+                }
+                AddressRow(showHint: approved.isEmpty && pending.isEmpty)
             }
         }
     }
 }
 
-struct EmptyReceiver: View {
+/// This Mac's address, always under the list. The hint above it only shows until a sender has connected.
+struct AddressRow: View {
     @EnvironmentObject var model: AppModel
+    let showHint: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L("在另一台 Mac 上选择「发送」并选中这台 Mac，或输入：",
-                   "On your other Mac, choose Send and pick this Mac, or enter:"))
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Text(model.receiverAddress).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            if showHint {
+                Text(L("在另一台 Mac 上选「发送」并选中这台，或输入本机地址。",
+                       "On your other Mac, choose Send and pick this Mac, or enter this address."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            HStack(spacing: 6) {
+                Text(L("本机地址", "This Mac")).font(.caption).foregroundStyle(.secondary)
+                Text(model.receiverAddress).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                 Spacer()
                 Button(model.copied ? L("已复制", "Copied") : L("复制", "Copy")) { model.copyAddress() }
+                    .controlSize(.small)
             }
         }
     }
 }
 
-struct DriverSection: View {
+/// Not installed, outdated, or not loaded: one card, one button, the reason in small text.
+struct DriverCard: View {
     @EnvironmentObject var model: AppModel
 
-    var body: some View {
+    private var reason: String {
         switch model.driver {
-        case .ready:
-            EmptyView()
-        case .notInstalled:
-            DriverPrompt(text: L("需要安装 Telemic 虚拟麦克风驱动（会请求管理员密码）。",
-                                 "Telemic needs its virtual microphone driver (asks for an administrator password)."),
-                         button: L("安装驱动", "Install driver"))
-        case .outdated(let installed, let bundled):
-            DriverPrompt(text: L("驱动需要更新（\(installed) → \(bundled)）。", "Driver update available (\(installed) → \(bundled))."),
-                         button: L("更新驱动", "Update driver"))
-        case .installedButNotLoaded:
-            DriverPrompt(text: L("驱动已安装但没有加载。重新安装会重启声音服务。",
-                                 "The driver is installed but not loaded. Reinstalling restarts the audio service."),
-                         button: L("重新安装", "Reinstall"))
+        case .ready: return ""
+        case .notInstalled: return L("原因：还没有安装", "Reason: not installed yet")
+        case .outdated(let installed, let bundled): return L("原因：需要更新（\(installed) → \(bundled)）", "Reason: update available (\(installed) → \(bundled))")
+        case .installedButNotLoaded: return L("原因：已安装但没有加载，安装会重启声音服务", "Reason: installed but not loaded; installing restarts the audio service")
         }
     }
-}
-
-struct DriverPrompt: View {
-    @EnvironmentObject var model: AppModel
-    let text: String, button: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(text).font(.caption)
+            Text(L("Telemic 驱动需要安装或修复（会请求管理员密码）。",
+                   "Telemic's driver needs to be installed or repaired (asks for an administrator password)."))
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(reason).font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button(button) { model.installDriver() }.disabled(model.driverBusy)
+                Button(L("安装驱动", "Install driver")) { model.installDriver() }.disabled(model.driverBusy)
                 if model.driverBusy { ProgressView().controlSize(.small) }
             }
             if let err = model.driverError { Text(err).font(.caption).foregroundStyle(.red) }
@@ -275,7 +328,7 @@ struct Notice: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: icon).foregroundStyle(.orange)
-            Text(text).font(.caption)
+            Text(text).font(.caption).fixedSize(horizontal: false, vertical: true)
             Spacer()
             if let button { Button(button, action: action).controlSize(.small) }
         }
@@ -303,75 +356,84 @@ struct PendingCard: View {
     }
 }
 
-struct SenderRow: View {
+/// One approved sender. Single choice: the one being listened to has the checkmark, the
+/// level meter and (on hover, or while muted) its volume; the others show an online dot.
+struct PeerRow: View {
     @EnvironmentObject var model: AppModel
     let peer: ReceiverEngine.PeerView
-    let count: Int          // approved senders, online or not
+    @State private var hovering = false
 
-    private var choosing: Bool { count >= 2 }
-    private var selected: Bool { model.receiver.selected == peer.id }
-    /// With several senders, choosing another one is how you silence this one; a sender
-    /// that is already muted always keeps its button so it can be unmuted.
-    private var showsMute: Bool { count == 1 || peer.muted }
+    private var selected: Bool { model.receiver.selected == peer.id && peer.online }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                if choosing {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.accentColor)
-                        .opacity(selected ? 1 : 0)
-                        .frame(width: 14)
-                }
-                Text(peer.displayName)
-                    .lineLimit(1)
-                    .foregroundStyle(peer.audible || choosing ? Color.primary : Color.secondary)
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
+                    .opacity(selected ? 1 : 0)
+                    .frame(width: 14)
+                Text(peer.displayName).lineLimit(1)
                 if let note = peer.version.note(ours: AppModel.version) {
                     VersionBadge(note: note)
                 }
                 Spacer()
-                if choosing, selected {
-                    Text(L("正在收听", "listening")).font(.caption).foregroundStyle(.secondary)
-                }
-                if showsMute {
-                    Button {
-                        model.setMuted(peer.id, !peer.muted)
-                    } label: {
-                        Image(systemName: peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .foregroundStyle(peer.muted ? Color.secondary : Color.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
+                if selected {
+                    if hovering || peer.muted { VolumeControl(peer: peer, showSlider: hovering) }
+                } else {
+                    Circle()
+                        .fill(peer.online ? Color.green : Color.secondary.opacity(0.6))
+                        .frame(width: 7, height: 7)
                 }
             }
-            // Non-selected senders still show their level, so you can see who's talking.
-            PeerMeter(id: peer.id, active: peer.audible)
+            if selected {
+                PeerMeter(id: peer.id, active: !peer.muted).padding(.leading, 20)
+            }
         }
-        .padding(.vertical, 7)
+        .foregroundStyle(peer.online ? Color.primary : Color.secondary)
+        .padding(.vertical, selected ? 7 : 4)
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(choosing && selected ? Color.primary.opacity(0.06) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.primary.opacity(0.06) : Color.clear))
         .contentShape(Rectangle())
-        .onTapGesture { if choosing { model.select(peer.id) } }
-        .help(choosing && !selected ? L("点击改为收听这一台", "Click to listen to this one") : "")
+        .onHover { hovering = $0 }
+        .onTapGesture { if peer.online, !selected { model.select(peer.id) } }
+        .help(peer.online && !selected ? L("点击收听这一台", "Click to listen to this one") : "")
         .contextMenu { SenderContextMenu(peer: peer) }
     }
 }
 
-struct OfflineRow: View {
+/// Speaker (click to mute this sender) and a short volume slider.
+struct VolumeControl: View {
+    @EnvironmentObject var model: AppModel
     let peer: ReceiverEngine.PeerView
+    let showSlider: Bool
+    @State private var dragging: Double?
 
     var body: some View {
-        HStack {
-            Text(peer.displayName).lineLimit(1)
-            Spacer()
-            Text(L("离线", "offline")).font(.caption)
+        HStack(spacing: 4) {
+            Button {
+                model.setMuted(peer.id, !peer.muted)
+            } label: {
+                Image(systemName: peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
+            if showSlider {
+                Slider(value: Binding(get: { dragging ?? (peer.muted ? 0 : Double(peer.gain)) },
+                                      set: { v in
+                                          dragging = v
+                                          if peer.muted { model.setMuted(peer.id, false) }
+                                          model.setGain(peer.id, Float(v))
+                                      }),
+                       in: 0...2,
+                       onEditingChanged: { editing in if !editing { dragging = nil } })
+                    .controlSize(.mini)
+                    .frame(width: 64)
+                    .opacity(peer.muted ? 0.5 : 1)
+                    .help(L("音量", "Volume"))
+            }
         }
-        .foregroundStyle(.secondary)
-        .padding(.vertical, 5)
-        .padding(.horizontal, 8)
-        .contentShape(Rectangle())
-        .contextMenu { SenderContextMenu(peer: peer) }
     }
 }
 
@@ -380,10 +442,6 @@ struct SenderContextMenu: View {
     let peer: ReceiverEngine.PeerView
 
     var body: some View {
-        Picker(L("音量", "Volume"), selection: Binding(get: { Int((peer.gain * 100).rounded()) },
-                                                       set: { model.setGain(peer.id, Float($0) / 100) })) {
-            ForEach([50, 75, 100, 125, 150, 200], id: \.self) { Text("\($0)%").tag($0) }
-        }
         Button(L("重命名…", "Rename…")) { model.rename(peer) }
         Divider()
         Text(L("指纹 \(peer.fingerprint)", "Fingerprint \(peer.fingerprint)"))
@@ -401,12 +459,43 @@ struct SenderView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if model.sender.target != nil {
-                ConnectedSection()
-            } else {
+            if model.sender.target == nil {
                 ReceiverPicker()
+            } else {
+                if model.sender.link == .keyChanged { KeyChangedBlock() }
+                if model.senderConnected, model.sender.micDenied {
+                    Notice(icon: "mic.slash.fill",
+                           text: L("没有麦克风权限", "No microphone access"),
+                           button: L("打开设置", "Open Settings")) { model.openMicrophoneSettings() }
+                }
+                if let w = model.sender.warning { Notice(icon: "exclamationmark.triangle.fill", text: w) }
+                if model.senderConnected { ConnectedSection() }
             }
         }
+    }
+}
+
+/// The only sender state that needs a decision: both choices sit inside the warning.
+struct KeyChangedBlock: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
+                Text(L("接收端的密钥变了。刚重装过接收端才可信任。", "The receiver's key changed. Trust it only if you just reinstalled it."))
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button(L("信任", "Trust")) { model.trustNewKey() }
+                Button(L("取消连接", "Disconnect")) { model.disconnect() }.keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.small)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
     }
 }
 
@@ -415,40 +504,7 @@ struct ConnectedSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Problems first, each with its fix.
-            switch model.sender.link {
-            case .keyChanged:
-                Notice(icon: "exclamationmark.shield.fill",
-                       text: L("接收端的密钥变了。刚重装过接收端才可信任。", "The receiver's key changed. Trust it only if you just reinstalled it."),
-                       button: L("信任", "Trust")) { model.trustNewKey() }
-            case .denied:
-                Notice(icon: "xmark.octagon.fill", text: L("接收端拒绝了这台 Mac", "The receiver denied this Mac"))
-            default:
-                EmptyView()
-            }
-            if model.sender.micDenied {
-                Notice(icon: "mic.slash.fill",
-                       text: L("没有麦克风权限", "No microphone access"),
-                       button: L("打开设置", "Open Settings")) { model.openMicrophoneSettings() }
-            }
-            if let w = model.sender.warning { Notice(icon: "exclamationmark.triangle.fill", text: w) }
-
-            Button {
-                model.setSending(!model.sender.switchOn)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: model.sender.switchOn ? "mic.fill" : "mic.slash")
-                    Text(model.sender.switchOn ? L("麦克风已开启", "Microphone on") : L("麦克风已关闭", "Microphone off"))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .background(RoundedRectangle(cornerRadius: 8)
-                .fill(model.sender.switchOn ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
-
+            MicRow()
             SenderMeter(on: model.sender.sending, active: model.sender.link == .active)
             if let note = model.sender.receiverVersion.note(ours: AppModel.version) {
                 HStack(spacing: 4) {
@@ -461,27 +517,67 @@ struct ConnectedSection: View {
     }
 }
 
+/// 「麦克风」, the input device, and the on/off switch on the right.
+struct MicRow: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(L("麦克风", "Microphone"))
+            Picker("", selection: Binding(get: { model.sender.inputUID ?? "" },
+                                          set: { model.setInput($0.isEmpty ? nil : $0) })) {
+                Text(L("系统默认", "System default")).tag("")
+                ForEach(model.inputs, id: \.uid) { Text($0.name).tag($0.uid) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity)
+            Button {
+                model.setSending(!model.sender.sending)
+            } label: {
+                Image(systemName: model.sender.sending ? "mic.fill" : "mic.slash")
+                    .font(.system(size: 14))
+                    .frame(width: 26, height: 22)
+                    .foregroundStyle(model.sender.sending ? Color.accentColor : Color.secondary)
+                    .background(RoundedRectangle(cornerRadius: 6)
+                        .fill(model.sender.sending ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.06)))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(model.sender.sending ? L("关闭麦克风", "Turn microphone off") : L("打开麦克风", "Turn microphone on"))
+        }
+        // Devices may have been plugged in or out since the panel was last open.
+        .onAppear { model.refreshInputs() }
+    }
+}
+
 struct ReceiverPicker: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let name = model.sender.deniedBy {
+                Notice(icon: "xmark.octagon.fill", text: L("\(name) 拒绝了连接请求", "\(name) declined the request"))
+            }
             let found = model.sender.discovered.filter { d in !model.sender.saved.contains { $0.endpoint == d.endpoint } }
             if !model.sender.saved.isEmpty {
-                TitledSection(title: L("最近连接", "Recent")) {
+                TitledSection(title: L("最近连接", "Recent"), trailing: AnyView(
+                    Button(L("清除记录", "Clear")) { model.clearSaved() }
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary))) {
                     ForEach(model.sender.saved) { s in
-                        ReceiverButton(name: s.name, endpoint: s.endpoint)
-                            .contextMenu { Button(L("从列表移除", "Remove from list")) { model.removeSaved(s.endpoint) } }
+                        ReceiverButton(name: s.name, endpoint: s.endpoint) { model.removeSaved(s.endpoint) }
                     }
                 }
             }
-            TitledSection(title: L("附近的接收端", "Nearby receivers"), trailing: AnyView(
-                HStack(spacing: 6) {
-                    if model.sender.discovering { ProgressView().controlSize(.small) }
-                    Button { model.discover() } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.plain).help(L("重新搜索", "Search again"))
-                })) {
-                if found.isEmpty && !model.sender.discovering {
+            TitledSection(title: L("附近的接收端", "Nearby receivers"), trailing: model.sender.discovering ? nil : AnyView(
+                Button { model.discover() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.plain).help(L("重新搜索", "Search again")))) {
+                if model.sender.discovering {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(L("正在搜索…", "Searching…")).font(.caption).foregroundStyle(.secondary)
+                    }
+                } else if found.isEmpty {
                     Text(L("没有找到。确认接收端已打开，或在下面输入地址。", "None found. Make sure a receiver is running, or enter its address below."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -515,72 +611,39 @@ struct TitledSection<Content: View>: View {
     }
 }
 
+/// A receiver to connect to. Recent ones show ✕ on hover to remove them from the list.
 struct ReceiverButton: View {
     @EnvironmentObject var model: AppModel
     let name: String
     let endpoint: Endpoint
+    var onRemove: (() -> Void)? = nil
+    @State private var hovering = false
 
     var body: some View {
-        Button {
-            model.connect(endpoint)
-        } label: {
-            HStack {
-                Text(name)
-                Spacer()
-                Text(endpoint.host).font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 5)
-            .padding(.horizontal, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
-    }
-}
-
-// MARK: - Shortcuts window
-
-struct ShortcutsView: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ShortcutRow(action: .toggleMic, title: L("开关麦克风", "Toggle microphone"))
-            ShortcutRow(action: .pushToTalk, title: L("按住说话", "Hold to talk"))
-            if let e = model.shortcutError { Text(e).font(.caption).foregroundStyle(.red) }
-            Text(L("快捷键在这台 Mac 作为发送端时全局生效。", "Shortcuts work everywhere while this Mac is a sender."))
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(18)
-        .frame(width: 340)
-    }
-}
-
-struct ShortcutRow: View {
-    @EnvironmentObject var model: AppModel
-    let action: HotkeyCenter.Action
-    let title: String
-
-    var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            if model.recording == action {
-                Text(L("按下组合键…（Esc 取消）", "Press keys… (Esc cancels)")).foregroundStyle(.secondary)
-            } else {
-                Button(model.shortcuts[action]?.display ?? L("设置", "Set")) { model.startRecording(action) }
-                if model.shortcuts[action] != nil {
-                    Button {
-                        model.setShortcut(nil, for: action)
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help(L("清除", "Clear"))
+        HStack(spacing: 6) {
+            Button {
+                model.connect(endpoint)
+            } label: {
+                HStack {
+                    Text(name)
+                    Spacer()
+                    Text(endpoint.host).font(.caption).foregroundStyle(.secondary)
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let onRemove, hovering {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(L("从列表移除", "Remove from list"))
             }
         }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(hovering ? 0.08 : 0.05)))
+        .onHover { hovering = $0 }
     }
 }
 

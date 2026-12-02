@@ -30,19 +30,17 @@ final class AppModel: ObservableObject {
     @Published var telemicIsDefault = false
     @Published var manualAddress = ""
     @Published var manualError = false
-    @Published var shortcuts: [HotkeyCenter.Action: Shortcut] = [:]
-    @Published var recording: HotkeyCenter.Action?
-    @Published var shortcutError: String?
 
     let live = LiveStore()
     private var receiverEngine: ReceiverEngine?
     private var senderEngine: SenderEngine?
     private let notifier = PendingNotifier()
-    private var keyMonitor: Any?
 
     init() {
         role = UserDefaults.standard.string(forKey: "role").flatMap(Role.init(rawValue:))
         refreshDefaultInput()
+        // Keyboard shortcuts were removed in 0.8 (the receiver end captures the keyboard anyway).
+        ["shortcut.1", "shortcut.2"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
         // Follow changes made in System Settings or by other apps.
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -50,8 +48,11 @@ final class AppModel: ObservableObject {
             self?.refreshDefaultInput()
         }
         notifier.onDecision = { [weak self] id, ok in self?.decide(id, approve: ok) }
-        loadShortcuts()
-        HotkeyCenter.shared.handler = { [weak self] action, pressed in self?.hotkey(action, pressed: pressed) }
+        notifier.onOpen = { [weak self] in self?.openPanel() }
+        // A second copy of Telemic asks this one to show its panel, then quits.
+        DistributedNotificationCenter.default().addObserver(forName: SingleInstance.showPanel, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.openPanel() }
+        }
         Log.info("Telemic \(Self.version) started, role \(role?.rawValue ?? "none")")
         activate()
         Updates.shared.start()
@@ -72,7 +73,6 @@ final class AppModel: ObservableObject {
     private func activate() {
         receiverEngine?.stop(); receiverEngine = nil
         senderEngine?.stop(); senderEngine = nil
-        applyShortcuts()
         switch role {
         case .receive:
             refreshDriver()
@@ -116,6 +116,7 @@ final class AppModel: ObservableObject {
     func decide(_ id: UUID, approve: Bool) { receiverEngine?.decide(id, approve: approve) }
     func forget(_ id: UUID) { receiverEngine?.forget(id) }
     func select(_ id: UUID) { receiverEngine?.select(id) }
+    func stopReceiving() { receiverEngine?.stopReceiving() }
     func setMuted(_ id: UUID, _ on: Bool) { receiverEngine?.setMuted(id, on) }
     func setGain(_ id: UUID, _ g: Float) { receiverEngine?.setGain(id, g) }
     func setTailnetOnly(_ on: Bool) { receiverEngine?.setTailnetOnly(on) }
@@ -181,71 +182,9 @@ final class AppModel: ObservableObject {
     func discover() { senderEngine?.discover() }
     func trustNewKey() { senderEngine?.trustNewKey() }
     func removeSaved(_ e: Endpoint) { senderEngine?.removeSaved(e) }
-    func setVoiceProcessing(_ on: Bool) { senderEngine?.setVoiceProcessing(on) }
+    func clearSaved() { senderEngine?.clearSaved() }
     func setInput(_ uid: String?) { senderEngine?.setInput(uid: uid) }
     func refreshInputs() { inputs = AudioDevices.inputs() }
-
-    // MARK: Shortcuts
-
-    private func loadShortcuts() {
-        for a in HotkeyCenter.Action.allCases {
-            if let d = UserDefaults.standard.data(forKey: "shortcut.\(a.rawValue)"),
-               let s = try? JSONDecoder().decode(Shortcut.self, from: d) {
-                shortcuts[a] = s
-            }
-        }
-    }
-
-    /// Shortcuts only control the microphone, so they're active in the sender role only.
-    private func applyShortcuts() {
-        for a in HotkeyCenter.Action.allCases {
-            HotkeyCenter.shared.set(role == .send ? shortcuts[a] : nil, for: a)
-        }
-    }
-
-    func startRecording(_ a: HotkeyCenter.Action) {
-        stopRecording()
-        recording = a
-        shortcutError = nil
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self else { return event }
-            if event.keyCode == 53 { self.stopRecording(); return nil }          // Esc cancels
-            guard let s = Shortcut(event: event) else {
-                self.shortcutError = L("请包含 ⌘ ⌥ ⌃ ⇧ 之一，或使用 F1–F19", "Include ⌘ ⌥ ⌃ or ⇧, or use F1–F19")
-                return nil
-            }
-            self.setShortcut(s, for: a)
-            self.stopRecording()
-            return nil
-        }
-    }
-
-    func stopRecording() {
-        if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
-        recording = nil
-    }
-
-    func setShortcut(_ s: Shortcut?, for a: HotkeyCenter.Action) {
-        if let s, shortcuts.contains(where: { $0.key != a && $0.value == s }) {
-            shortcutError = L("这个快捷键已经用于另一个操作", "That shortcut is already used for the other action")
-            return
-        }
-        if role == .send, !HotkeyCenter.shared.set(s, for: a) {
-            shortcutError = L("\(s?.display ?? "") 已被其他应用占用", "\(s?.display ?? "") is taken by another app")
-            HotkeyCenter.shared.set(shortcuts[a], for: a)
-            return
-        }
-        shortcuts[a] = s
-        UserDefaults.standard.set(s.flatMap { try? JSONEncoder().encode($0) }, forKey: "shortcut.\(a.rawValue)")
-    }
-
-    private func hotkey(_ a: HotkeyCenter.Action, pressed: Bool) {
-        guard role == .send else { return }
-        switch a {
-        case .toggleMic: if pressed { setSending(!sender.switchOn) }
-        case .pushToTalk: senderEngine?.setPushToTalk(pressed)
-        }
-    }
 
     // MARK: Diagnostics
 
@@ -260,7 +199,7 @@ final class AppModel: ObservableObject {
         switch role {
         case .receive:
             lines.append("driver: \(driver) · default input is Telemic: \(telemicIsDefault)")
-            lines.append("listening: \(receiver.listening) · error: \(receiver.error ?? "-") · tailnet only: \(receiver.tailnetOnly)")
+            lines.append("listening: \(receiver.listening) on \(receiver.port) · error: \(receiver.error ?? "-") · stopped: \(receiver.stopped) · tailnet only: \(receiver.tailnetOnly)")
             for p in receiver.peers {
                 let l = live.receiver.loss[p.id]
                 let loss = l.map { String(format: "%.1f%%", $0.network * 100) } ?? "-"
@@ -270,7 +209,7 @@ final class AppModel: ObservableObject {
             }
         case .send:
             lines.append("target: \(sender.target?.description ?? "-") (\(sender.receiverName ?? "-")) link=\(sender.link) rtt=\(live.sender.rttMs.map { "\($0)ms" } ?? "-")")
-            lines.append("mic on: \(sender.sending) · voice processing: \(sender.voiceProcessing) · input: \(sender.inputUID ?? "default") · mic denied: \(sender.micDenied)")
+            lines.append("mic on: \(sender.sending) · input: \(sender.inputUID ?? "default") · mic denied: \(sender.micDenied)")
             lines.append("warning: \(sender.warning ?? "-")")
         case nil:
             break
@@ -285,41 +224,62 @@ final class AppModel: ObservableObject {
 
     // MARK: Panel
 
-    /// One line in the header that says what's going on.
+    var driverReady: Bool { if case .ready = driver { return true } else { return false } }
+    var approvedPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { $0.approval == .approved } }
+    var pendingPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { $0.approval == nil && $0.online } }
+
+    /// The receiver's name for the panel title (falls back to its address).
+    var targetName: String { sender.receiverName ?? sender.target?.host ?? "" }
+
+    /// The panel title: what this Mac is doing, in a few words.
     var statusTitle: String {
         switch role {
         case nil:
             return L("设置 Telemic", "Set up Telemic")
         case .receive:
-            guard case .ready = driver else { return L("需要设置", "Setup needed") }
-            let approved = receiver.peers.filter { $0.approval == .approved }
-            if approved.isEmpty { return L("等待发送端", "Waiting for a sender") }
-            if !approved.contains(where: \.online) { return L("没有在线的发送端", "No sender online") }
-            return L("正在接收", "Receiving")
+            guard driverReady else { return L("需要设置", "Setup needed") }
+            if receiving { return L("正在接收", "Receiving") }
+            if approvedPeers.contains(where: \.online) { return L("选择发送端", "Choose a sender") }
+            return L("等待发送端", "Waiting for a sender")
         case .send:
-            guard let target = sender.target else { return L("选择接收端", "Choose a receiver") }
-            let name = sender.receiverName ?? target.host
+            guard sender.target != nil else { return L("选择接收端", "Choose a receiver") }
             switch sender.link {
-            case .connecting, .noTarget: return L("正在连接 \(name)…", "Connecting to \(name)…")
-            case .pending: return L("等待 \(name) 允许", "Waiting for \(name) to allow")
-            case .standby: return L("\(name) 在听另一台", "\(name) is listening to another Mac")
-            case .denied: return L("被 \(name) 拒绝", "Denied by \(name)")
-            case .keyChanged: return L("\(name) 的密钥变了", "\(name)'s key changed")
-            case .active: return sender.sending ? L("正在发送到 \(name)", "Sending to \(name)") : L("已连接 \(name)", "Connected to \(name)")
+            case .connecting, .pending, .noTarget: return L("正在连接 \(targetName)…", "Connecting to \(targetName)…")
+            case .keyChanged: return L("\(targetName) 的密钥变了", "\(targetName)'s key changed")
+            case .active, .standby: return L("已连接", "Connected to")
             }
         }
     }
 
-    var oppositeRole: Role? {
-        switch role {
-        case .send: return .receive
-        case .receive: return .send
-        case nil: return nil
+    /// The small line under the title, when there's something to add.
+    var statusSubtitle: String? {
+        guard role == .send, sender.target != nil else { return nil }
+        switch sender.link {
+        case .pending: return L("等待对方点「允许」", "Waiting for them to click Allow")
+        case .connecting where sender.hadContact: return L("\(targetName) 没有回应，正在重试", "\(targetName) isn't answering, retrying")
+        case .standby: return L("对方在听另一台 Mac", "They're listening to another Mac")
+        default: return nil
         }
     }
 
-    /// Switching stops whatever this Mac is doing, so ask first.
-    func confirmSwitch(to r: Role) {
+    /// The title is a menu of receivers only while connected.
+    var senderConnected: Bool { role == .send && (sender.link == .active || sender.link == .standby) }
+
+    /// Is the receiver actually listening to someone right now?
+    var receiving: Bool {
+        role == .receive && driverReady && approvedPeers.contains { $0.id == receiver.selected && $0.online }
+    }
+
+    /// The 发送 | 接收 control. Switching away only asks first when it would cut off live audio.
+    func requestSwitch(to r: Role) {
+        guard r != role else { return }
+        let inUse: Bool
+        switch role {
+        case .send: inUse = senderConnected && sender.sending
+        case .receive: inUse = receiving
+        case nil: inUse = false
+        }
+        guard inUse else { choose(r); return }
         let alert = NSAlert()
         if r == .send {
             alert.messageText = L("把这台 Mac 切换为发送端？", "Switch this Mac to Sender?")
@@ -331,22 +291,33 @@ final class AppModel: ObservableObject {
         alert.addButton(withTitle: L("切换", "Switch"))
         alert.addButton(withTitle: L("取消", "Cancel"))
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { choose(r) }
+        if alert.runModal() == .alertFirstButtonReturn {
+            choose(r)
+        } else {
+            // The segmented control already moved; redraw it back to the current role.
+            DispatchQueue.main.async { self.objectWillChange.send() }
+        }
     }
 
-    private var shortcutsWindow: NSWindow?
-
-    func openShortcuts() {
-        if shortcutsWindow == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: ShortcutsView().environmentObject(self)))
-            w.title = L("Telemic 快捷键", "Telemic Shortcuts")
-            w.styleMask = [.titled, .closable]
-            w.isReleasedWhenClosed = false
-            w.center()
-            shortcutsWindow = w
-        }
+    /// Opens the menu bar panel, as if the icon were clicked. MenuBarExtra has no API for
+    /// this, so find our status item's button and click it.
+    func openPanel() {
         NSApp.activate(ignoringOtherApps: true)
-        shortcutsWindow?.makeKeyAndOrderFront(nil)
+        for w in NSApp.windows where w.className.contains("NSStatusBarWindow") {
+            if w.isVisible, let button = findStatusButton(in: w.contentView) {
+                // Already open: the panel window is key; clicking again would close it.
+                if NSApp.windows.contains(where: { $0.isVisible && $0.className.contains("MenuBarExtraWindow") }) { return }
+                button.performClick(nil)
+                return
+            }
+        }
+    }
+
+    private func findStatusButton(in view: NSView?) -> NSStatusBarButton? {
+        guard let view else { return nil }
+        if let b = view as? NSStatusBarButton { return b }
+        for v in view.subviews { if let b = findStatusButton(in: v) { return b } }
+        return nil
     }
 
     func openMicrophoneSettings() {
@@ -381,7 +352,7 @@ final class AppModel: ObservableObject {
         case .send:
             if sender.target == nil { return "send-off" }
             switch sender.link {
-            case .connecting, .denied, .keyChanged, .noTarget: return "warning"
+            case .connecting, .keyChanged, .noTarget: return "warning"
             case .pending, .standby: return sender.sending ? "send-standby" : "send-off"
             case .active: return sender.sending ? "send-on" : "send-off"
             }
