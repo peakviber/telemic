@@ -232,7 +232,7 @@ menuIcon("setup") { ctx, r in
 menuIcon("warning") { ctx, r in
     mic.draw(in: r)
     inMaster(ctx, r) {
-        let c = CGPoint(x: badge.x, y: 500), side: CGFloat = 220, h = side * 0.866
+        let c = CGPoint(x: badge.x - 10, y: 500), side: CGFloat = 200, h = side * 0.866 // stays inside the canvas
         let tri = CGMutablePath()
         tri.move(to: CGPoint(x: c.x, y: c.y - h * 2 / 3))
         tri.addLine(to: CGPoint(x: c.x + side / 2, y: c.y + h / 3))
@@ -255,9 +255,11 @@ menuIcon("receive-ask") { ctx, r in
     // A bold question mark where the incoming waves would be.
     let font = NSFont.systemFont(ofSize: r.height * 0.78, weight: .heavy)
     let q = NSAttributedString(string: "?", attributes: [.font: font, .foregroundColor: NSColor.black])
-    let size = q.size()
+    // Center the glyph's ink (not its line box) in the free space, vertically in the canvas.
+    let ink = CTLineGetImageBounds(CTLineCreateWithAttributedString(q), ctx)
     let cx = (badge.x - 322 - box.minX) / box.width * r.width
-    q.draw(at: NSPoint(x: cx - size.width / 2, y: (r.height - size.height) / 2))
+    ctx.textPosition = CGPoint(x: cx - ink.midX, y: r.height / 2 - ink.midY)
+    CTLineDraw(CTLineCreateWithAttributedString(q), ctx)
 }
 
 // Preview of every state on a light and a dark menu bar, tinted the way macOS tints templates.
