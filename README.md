@@ -14,7 +14,7 @@ On **both** Macs (macOS 13+, Apple silicon or Intel):
 brew install --cask peakviber/tap/telemic
 ```
 
-Or download the [DMG](https://telemic.peakviber.com/download) and drag Telemic to Applications. It lives in the menu bar.
+Or download the [DMG](https://telemic.app/download) and drag Telemic to Applications. It lives in the menu bar.
 
 ## Use it in 3 steps
 
@@ -31,5 +31,5 @@ Or download the [DMG](https://telemic.peakviber.com/download) and drag Telemic t
 
 ## More
 
-- Website: [telemic.peakviber.com](https://telemic.peakviber.com)
+- Website: [telemic.app](https://telemic.app)
 - License: [MIT](LICENSE)
