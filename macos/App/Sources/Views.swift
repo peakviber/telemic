@@ -396,6 +396,12 @@ struct PeerRow: View {
 
     private var selected: Bool { model.receiver.selected == peer.id && peer.online }
 
+    /// Selected: a light fill. A row you can click shows a lighter one on hover, like a menu item.
+    private var rowFill: Double {
+        if selected { return 0.06 }
+        return peer.online && hovering.value ? 0.05 : 0
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
@@ -433,7 +439,7 @@ struct PeerRow: View {
         .foregroundStyle(peer.online ? Color.primary : Color.secondary)
         .padding(.vertical, selected ? 7 : 4)
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.primary.opacity(0.06) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(rowFill)))
         .contentShape(Rectangle())
         .onHover { hovering.value = $0 }
         .onTapGesture { if peer.online, !selected { model.select(peer.id) } }
