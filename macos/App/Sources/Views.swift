@@ -1,3 +1,5 @@
+import AppKit
+import QuartzCore
 import SwiftUI
 
 // Layout: a title that says what's going on (with its one action on the right), the
@@ -22,7 +24,17 @@ struct MenuView: View {
         .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { FitWindowToContent(height: $0.size.height) })
+        // Pinned to the top: while the window animates to a new height, the content stays put
+        // and only the bottom edge moves.
+        .frame(maxHeight: .infinity, alignment: .top)
     }
+}
+
+/// One timing for every panel transition, so SwiftUI's content and the window's frame
+/// (animated by AppKit) move together.
+enum PanelAnimation {
+    static let duration = 0.22
+    static let curve = Animation.easeInOut(duration: duration)
 }
 
 /// The menu bar window grows with its content but never shrinks back (say, once the
@@ -36,8 +48,15 @@ private struct FitWindowToContent: NSViewRepresentable {
             guard height > 0, let w = view.window else { return }
             let content = w.contentRect(forFrameRect: w.frame)
             guard abs(content.height - height) > 1 else { return }
-            let fitted = NSRect(x: content.minX, y: content.maxY - height, width: content.width, height: height)
-            w.setFrame(w.frameRect(forContentRect: fitted), display: true)
+            let fitted = w.frameRect(forContentRect: NSRect(x: content.minX, y: content.maxY - height,
+                                                            width: content.width, height: height))
+            guard w.isVisible else { w.setFrame(fitted, display: true); return }
+            // While the panel is open, the window follows the content with the same curve.
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = PanelAnimation.duration
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                w.animator().setFrame(fitted, display: true)
+            }
         }
     }
 }
@@ -423,6 +442,7 @@ struct PeerRow: View {
                 Spacer(minLength: 4)
                 if selected {
                     // Always laid out, only hidden: showing it on hover must not move the name.
+                    // (All of this line's controls are 16 pt or less, inside its fixed height.)
                     let visible = hovering.value || peer.muted
                     VolumeControl(peer: peer, showSlider: hovering.value)
                         .opacity(visible ? 1 : 0)
@@ -433,15 +453,20 @@ struct PeerRow: View {
                         .frame(width: 7, height: 7)
                 }
             }
+            // The name line has the same height and padding whether selected or not, so the
+            // name stays put; selecting only adds the lines below it.
+            .frame(height: 18)
             if selected {
                 PeerMeter(id: peer.id, active: !peer.muted).padding(.leading, 20)
+                    .transition(.opacity)
                 if let note = peer.version.note(ours: AppModel.version) {
                     VersionBadge(note: note).padding(.leading, 20)
+                        .transition(.opacity)
                 }
             }
         }
         .foregroundStyle(peer.online ? Color.primary : Color.secondary)
-        .padding(.vertical, selected ? 7 : 4)
+        .padding(.vertical, 6)
         .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(rowFill)))
         .contentShape(Rectangle())

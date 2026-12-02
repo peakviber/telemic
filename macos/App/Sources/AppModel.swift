@@ -128,7 +128,17 @@ final class AppModel: ObservableObject {
 
     private func apply(_ s: ReceiverEngine.Snapshot) {
         if s.actions < receiverSent, Date().timeIntervalSince(receiverSentAt) < 1 { return }
-        if receiver != s { receiver = s }
+        guard receiver != s else { return }
+        // The list changing shape on its own (a sender picked automatically, coming online,
+        // a new request) animates like a click does.
+        func shape(_ x: ReceiverEngine.Snapshot) -> [String] {
+            ["\(x.selected?.uuidString ?? "-")"] + x.peers.map { "\($0.id)|\($0.online)|\($0.approval?.rawValue ?? "?")" }
+        }
+        if shape(receiver) != shape(s) {
+            withAnimation(PanelAnimation.curve) { receiver = s }
+        } else {
+            receiver = s
+        }
     }
 
     private func apply(_ s: SenderEngine.Snapshot) {
@@ -136,11 +146,15 @@ final class AppModel: ObservableObject {
         if sender != s { sender = s }
     }
 
-    private func onReceiver(_ edit: (inout ReceiverEngine.Snapshot) -> Void, _ send: (ReceiverEngine) -> Void) {
+    private func onReceiver(animated: Bool = false, _ edit: (inout ReceiverEngine.Snapshot) -> Void, _ send: (ReceiverEngine) -> Void) {
         guard let e = receiverEngine else { return }
         receiverSent += 1
         receiverSentAt = Date()
-        edit(&receiver)
+        if animated {
+            withAnimation(PanelAnimation.curve) { edit(&receiver) }
+        } else {
+            edit(&receiver)
+        }
         send(e)
     }
 
@@ -175,7 +189,7 @@ final class AppModel: ObservableObject {
     }
 
     func decide(_ id: UUID, approve: Bool) {
-        onReceiver({ s in
+        onReceiver(animated: true, { s in
             if approve {
                 Self.editPeer(&s, id) { $0.approval = .approved }
                 if s.selected == nil, !s.stopped { s.selected = id }
@@ -186,14 +200,14 @@ final class AppModel: ObservableObject {
     }
 
     func forget(_ id: UUID) {
-        onReceiver({ s in
+        onReceiver(animated: true, { s in
             s.peers.removeAll { $0.id == id }
             if s.selected == id { s.selected = nil }
         }) { $0.forget(id) }
     }
 
     func select(_ id: UUID) {
-        onReceiver({ s in
+        onReceiver(animated: true, { s in
             s.selected = id
             s.stopped = false
             for i in s.peers.indices { s.peers[i].audible = s.peers[i].id == id && s.peers[i].approval == .approved }
@@ -201,7 +215,7 @@ final class AppModel: ObservableObject {
     }
 
     func stopReceiving() {
-        onReceiver({ s in
+        onReceiver(animated: true, { s in
             s.selected = nil
             s.stopped = true
             for i in s.peers.indices { s.peers[i].audible = false }
