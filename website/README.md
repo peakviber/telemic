@@ -1,7 +1,7 @@
 # Telemic website
 
 Astro static site, deployed to Cloudflare as an assets-only Worker with the `cf` CLI
-(`cloudflare.config.ts`: name, 404 page, custom domain `telemic.app`; `telemic.peakviber.com` is kept and redirected).
+(`cloudflare.config.ts`: name, 404 page, custom domain `telemic.app`).
 
 - Dev server: `cd website && npm install && npm run dev`
 - Build: `npm run build` → `dist/`

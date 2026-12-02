@@ -11,9 +11,7 @@ export default defineConfig({
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",
     },
-    // telemic.app is the site; telemic.peakviber.com stays attached so old links keep working
-    // (a Cloudflare redirect rule sends it on to telemic.app).
-    domains: ["telemic.app", "telemic.peakviber.com"],
+    domains: ["telemic.app"],
     // Serve only at the custom domain: no telemic-website.<account>.workers.dev copy.
     workersDev: false,
     // Per-version preview links (used by PR preview builds) stay on.
