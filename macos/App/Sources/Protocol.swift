@@ -273,11 +273,15 @@ enum Identity {
 
     /// Developer ID builds (stable code signature) keep the key in the Keychain; ad-hoc builds
     /// keep it as a 0600 file in Application Support, because their signature changes with every
-    /// build and the Keychain would ask for permission after each update.
+    /// build and the Keychain would ask for the password after each one ("Always Allow" only
+    /// covers that one build).
     /// An existing file key is moved into the Keychain once; the identity never changes.
     static let privateKey: Curve25519.KeyAgreement.PrivateKey = {
-        // The self-test (also run in CI) uses a throwaway key and never touches the Keychain.
-        if CommandLine.arguments.contains("--selftest") { return Curve25519.KeyAgreement.PrivateKey() }
+        // Only the app is this Mac's identity. The unit tests (a bare binary, no bundle) and the
+        // self-test (also run in CI) use a throwaway key: no Keychain, no key file.
+        if Bundle.main.bundleIdentifier == nil || CommandLine.arguments.contains("--selftest") {
+            return Curve25519.KeyAgreement.PrivateKey()
+        }
         let url = directory.appendingPathComponent("identity.key")
         let fileKey = (try? Data(contentsOf: url)).flatMap { try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: $0) }
         if Signing.teamID != nil {
@@ -299,8 +303,10 @@ enum Identity {
         }
         if let key = fileKey { return key }
         // A Developer ID build may have moved the key into the Keychain; reuse it rather than
-        // silently becoming a new device (macOS may ask once to allow this build).
+        // silently becoming a new device. macOS asks for the password to allow this, so keep a
+        // file copy: the next ad-hoc builds read that and never ask again.
         if let raw = Keychain.read() ?? Keychain.adoptLegacy(), let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw) {
+            FileManager.default.createFile(atPath: url.path, contents: raw, attributes: [.posixPermissions: 0o600])
             return key
         }
         let key = Curve25519.KeyAgreement.PrivateKey()
