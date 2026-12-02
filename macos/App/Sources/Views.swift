@@ -25,8 +25,9 @@ struct MenuView: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { FitWindowToContent(height: $0.size.height) })
         // Pinned to the top: while the window animates to a new height, the content stays put
-        // and only the bottom edge moves.
-        .frame(maxHeight: .infinity, alignment: .top)
+        // and only the bottom edge moves. minHeight 0 stops AppKit from snapping the window
+        // taller on its own before FitWindowToContent can animate it.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -37,20 +38,41 @@ enum PanelAnimation {
     static let curve = Animation.easeInOut(duration: duration)
 }
 
-/// The menu bar window grows with its content but never shrinks back (say, once the
-/// "install the driver" card is gone). Size it to the content, keeping the top edge in place.
+/// The menu bar window doesn't follow its content's height by itself (and with `minHeight: 0`
+/// on MenuView, AppKit no longer grows it either). Size it to the content, keeping the top
+/// edge in place, and animate the change while the panel is open.
 private struct FitWindowToContent: NSViewRepresentable {
     let height: CGFloat
+
+    /// Remembers when the panel was last opened: right after opening, the window is fitted
+    /// at once (no animation); after that, height changes animate.
+    final class Coordinator {
+        weak var window: NSWindow?
+        var shownAt = Date.distantPast
+        var observer: Any?
+        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSView { NSView() }
+
     func updateNSView(_ view: NSView, context: Context) {
         let height = height
+        let c = context.coordinator
         DispatchQueue.main.async {
             guard height > 0, let w = view.window else { return }
+            if c.window !== w {
+                c.window = w
+                c.shownAt = Date()
+                if let o = c.observer { NotificationCenter.default.removeObserver(o) }
+                c.observer = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
+                                                                    object: w, queue: .main) { _ in c.shownAt = Date() }
+            }
             let content = w.contentRect(forFrameRect: w.frame)
             guard abs(content.height - height) > 1 else { return }
             let fitted = w.frameRect(forContentRect: NSRect(x: content.minX, y: content.maxY - height,
                                                             width: content.width, height: height))
-            guard w.isVisible else { w.setFrame(fitted, display: true); return }
+            guard w.isVisible, Date().timeIntervalSince(c.shownAt) > 0.3 else { w.setFrame(fitted, display: true); return }
             // While the panel is open, the window follows the content with the same curve.
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = PanelAnimation.duration
