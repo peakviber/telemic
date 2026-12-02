@@ -1,5 +1,6 @@
 # Publishing a GitHub release (tag vX.Y.Z) builds, signs, notarizes and attaches
-# Telemic-X.Y.Z.dmg and appcast.xml to it. Installed copies then update through Sparkle.
+# Telemic-X.Y.Z.dmg, a copy named Telemic.dmg, and appcast.xml to it. Installed copies
+# then update through Sparkle.
 #
 # Repository secrets:
 #   DEVELOPER_ID_P12            base64 of the "Developer ID Application" certificate + key (.p12)
@@ -116,10 +117,15 @@ jobs:
           NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
         run: ./release.sh
 
+      # Telemic.dmg is the same file under a fixed name, so
+      # https://github.com/<repo>/releases/latest/download/Telemic.dmg always gets the newest
+      # one (the website's /download points there). Sparkle uses the versioned name.
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "dist/Telemic-$VERSION.dmg" dist/appcast.xml --clobber
+        run: |
+          cp "dist/Telemic-$VERSION.dmg" dist/Telemic.dmg
+          gh release upload "$TAG" "dist/Telemic-$VERSION.dmg" dist/Telemic.dmg dist/appcast.xml --clobber
 
       - name: Clean up
         if: always()

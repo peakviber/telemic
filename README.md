@@ -16,7 +16,7 @@ just work.
 
 ## Install
 
-1. Download `Telemic-x.y.z.dmg` from [Releases](../../releases) and drag **Telemic** to
+1. Download [Telemic.dmg](https://telemic.peakviber.com/download) (or any version from [Releases](../../releases)) and drag **Telemic** to
    Applications on every Mac. Requires macOS 13 or later (Apple silicon or Intel).
 2. Open it — it lives in the menu bar. Signed releases update themselves (⋯ → Check for Updates…).
 
@@ -88,7 +88,7 @@ cd macos
 **Releasing**: publish a GitHub release with a tag like `v0.7.1`. The
 [Release workflow](.github/workflows/release.yml) sets the version from the tag, runs
 `release.sh` (build, tests, sign, notarize, staple, sign the Sparkle feed) and attaches
-`Telemic-0.7.1.dmg` and `appcast.xml` to the release; installed copies pick it up within a day,
+`Telemic-0.7.1.dmg` (plus the same file as `Telemic.dmg`, which `/download` on the website points to) and `appcast.xml` to the release; installed copies pick it up within a day,
 or right away via **⋯ → Check for Updates…**. The secrets it needs are listed at the top of the workflow.
 The release text becomes the notes in the update window; anything below a line `---` stays on GitHub only.
 
