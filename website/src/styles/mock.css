@@ -1,0 +1,142 @@
+/* The macOS look: the menu bar at the top of every page and the Telemic window preview.
+   Uses the system font on purpose, so on a Mac it reads like the real thing. */
+
+:root {
+  --mac-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "Segoe UI", sans-serif;
+  --mb-bg: rgb(246 246 248 / .78);
+  --mb-text: #1d1d1f;
+  --mb-hover: rgb(0 0 0 / .1);
+  --win-bg: rgb(236 236 238 / .86);
+  --win-border: rgb(0 0 0 / .16);
+  --win-text: #1d1d1f;
+  --win-muted: rgb(0 0 0 / .5);
+  --win-fill: rgb(0 0 0 / .06);
+  --win-line: rgb(0 0 0 / .12);
+  --mac-accent: #0a84ff;
+  --meter-on: #30c048;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mb-bg: rgb(30 31 35 / .78);
+    --mb-text: #f2f2f4;
+    --mb-hover: rgb(255 255 255 / .16);
+    --win-bg: rgb(44 44 48 / .86);
+    --win-border: rgb(255 255 255 / .14);
+    --win-text: #f2f2f4;
+    --win-muted: rgb(255 255 255 / .55);
+    --win-fill: rgb(255 255 255 / .08);
+    --win-line: rgb(255 255 255 / .14);
+    --meter-on: #32d74b;
+  }
+}
+
+/* Menu bar */
+.menubar {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--mb-bg); color: var(--mb-text);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--win-line);
+  font: 13px/1 var(--mac-font);
+}
+.menubar-inner { width: min(1040px, 100% - 20px); margin-inline: auto; height: 28px; display: flex; align-items: center; justify-content: space-between; }
+.menubar-left, .menubar-right { display: flex; align-items: center; gap: 2px; height: 100%; }
+.mb-item {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 5px;
+  color: inherit; text-decoration: none; white-space: nowrap;
+}
+a.mb-item:hover, .mb-status.open { background: var(--mb-hover); }
+.mb-app { font-weight: 700; }
+.mb-app img { width: 15px; height: 15px; }
+.mb-wifi { display: block; }
+.mb-clock { font-variant-numeric: tabular-nums; }
+.mb-glyph {
+  display: block; width: 21px; height: 18px; background: currentColor;
+  -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat;
+}
+.mb-glyph[data-icon="send-on"] { --glyph: url(/assets/menubar/send-on.png); }
+.mb-glyph[data-icon="send-off"] { --glyph: url(/assets/menubar/send-off.png); }
+.mb-glyph[data-icon="receive-on"] { --glyph: url(/assets/menubar/receive-on.png); }
+.mb-glyph[data-icon="receive-idle"] { --glyph: url(/assets/menubar/receive-idle.png); }
+
+@media (max-width: 680px) {
+  .mb-hide-sm { display: none; }
+}
+
+/* Telemic window */
+.preview { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.tm-panel {
+  position: relative; z-index: 2; width: 320px; max-width: 100%; padding: 14px;
+  background: var(--win-bg); color: var(--win-text);
+  -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px);
+  border: 0.5px solid var(--win-border); border-radius: 12px;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / .06), 0 12px 40px rgb(0 0 0 / .18), 0 2px 6px rgb(0 0 0 / .08);
+  font: 13px/1.3 var(--mac-font); text-align: left;
+  transition: opacity .18s, transform .18s;
+}
+.preview.closed .tm-panel { opacity: 0; transform: translateY(-6px) scale(.98); pointer-events: none; }
+.tm-view { display: flex; flex-direction: column; gap: 12px; }
+.tm-view[hidden] { display: none; }
+.tm-panel button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+.tm-icon { display: inline-block; width: 16px; height: 16px; flex: none; }
+.tm-icon svg { display: block; width: 100%; height: 100%; }
+
+.tm-header { display: flex; align-items: center; gap: 8px; }
+.tm-header > .tm-icon { width: 18px; height: 17px; }
+.tm-header strong { flex: 1; font-weight: 600; }
+.tm-more { width: 20px; height: 20px; color: var(--win-muted); border-radius: 50%; }
+.tm-more:hover, .tm-more[aria-expanded] { color: var(--win-text); }
+
+.tm-mic {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 8px 0;
+  border-radius: 8px; background: var(--win-fill); box-shadow: inset 0 0 0 0.5px var(--win-line);
+}
+.tm-panel .tm-mic.on { background: color-mix(in srgb, var(--mac-accent) 15%, transparent); }
+.tm-mic .tm-mic-on, .tm-mic.on .tm-mic-off { display: none; }
+.tm-mic.on .tm-mic-on { display: inline-block; }
+
+.tm-level { display: block; height: 4px; border-radius: 2px; background: var(--win-fill); overflow: hidden; }
+.tm-level span { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--meter-on); transition: width .1s linear; }
+.tm-level span.idle { background: var(--win-muted); opacity: .6; }
+
+.tm-rows { display: flex; flex-direction: column; gap: 2px; }
+.tm-row { display: flex; flex-direction: column; gap: 5px; padding: 7px 8px; border-radius: 8px; }
+.tm-panel .tm-row.selected { background: var(--win-fill); }
+.tm-row-top { display: flex; align-items: center; gap: 6px; }
+.tm-check { width: 14px; height: 12px; color: var(--mac-accent); opacity: 0; }
+.tm-row.selected .tm-check { opacity: 1; }
+.tm-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-listening { font-size: 11px; color: var(--win-muted); visibility: hidden; }
+.tm-row.selected .tm-listening { visibility: visible; }
+
+/* ⋯ menu */
+.tm-menu {
+  position: absolute; z-index: 5; background: var(--surface); top: 40px; right: 8px; width: 270px; margin: 0; padding: 5px; list-style: none;
+  border: 0.5px solid var(--win-border); border-radius: 8px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .22);
+}
+.tm-menu[hidden] { display: none; }
+.tm-menu li { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 4px; border-radius: 4px; cursor: default; white-space: nowrap; }
+.tm-menu li:hover { background: var(--mac-accent); color: #fff; }
+.tm-menu li.sep { height: 1px; margin: 5px 8px; padding: 0; background: var(--win-line); }
+.tm-menu li.sep:hover { background: var(--win-line); }
+.tm-menu .tick { width: 12px; height: 12px; visibility: hidden; }
+.tm-menu .check-on .tick { visibility: visible; }
+.tm-menu .chev { width: 11px; height: 11px; margin-left: auto; opacity: .7; }
+.tm-menu kbd { margin-left: auto; font: inherit; opacity: .6; }
+
+/* Sender / Receiver switch under the window */
+.preview-switch { display: inline-flex; padding: 4px; gap: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.preview-switch button {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 16px; border: 0; border-radius: 9px;
+  background: none; color: var(--muted); font: inherit; cursor: pointer;
+}
+.preview-switch b { font-size: .95rem; font-weight: 600; }
+.preview-switch small { font-size: .75rem; }
+.preview-switch [aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+
+.preview-hint { margin-top: -8px; font-size: .85rem; color: var(--muted); text-align: center; max-width: 320px; }
+
+@media (max-width: 899px) {
+  .tm-panel { transition: none; }
+}

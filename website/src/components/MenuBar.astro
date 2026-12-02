@@ -1,0 +1,41 @@
+---
+// A macOS-style menu bar that doubles as the site nav. The Telemic item on the right
+// opens the app preview (AppPreview.astro) when the page has one; otherwise it links home.
+const repo = "https://github.com/peakviber/telemic";
+---
+
+<header class="menubar" aria-label="Site">
+  <div class="menubar-inner">
+    <nav class="menubar-left">
+      <a class="mb-item mb-app" href="/">
+        <img src="/assets/favicon.svg" alt="" width="15" height="15" />Telemic
+      </a>
+      <a class="mb-item mb-hide-sm" href="/#how">How it works</a>
+      <a class="mb-item mb-hide-sm" href="/#faq">FAQ</a>
+      <a class="mb-item" href={repo}>GitHub</a>
+    </nav>
+    <div class="menubar-right">
+      <a class="mb-item mb-status" href="/#preview" id="mb-telemic" aria-label="Telemic menu bar app preview" aria-controls="preview-panel">
+        <span class="mb-glyph" data-icon="send-on"></span>
+      </a>
+      <span class="mb-item mb-hide-sm" aria-hidden="true">
+        <svg class="mb-wifi" viewBox="0 0 20 16" width="17" height="14"><path d="M10 13.6 7.6 11a3.4 3.4 0 0 1 4.8 0zM4.9 8.4a7.3 7.3 0 0 1 10.2 0l-1.4 1.4a5.3 5.3 0 0 0-7.4 0zM2.1 5.6a11.3 11.3 0 0 1 15.8 0l-1.4 1.4a9.3 9.3 0 0 0-13 0z" fill="currentColor"/></svg>
+      </span>
+      <time class="mb-item mb-clock" id="mb-clock">Wed Dec 2&nbsp;&nbsp;9:41 AM</time>
+    </div>
+  </div>
+</header>
+
+<script>
+  const clock = document.getElementById("mb-clock");
+  if (clock) {
+    const tick = () => {
+      const d = new Date();
+      const day = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+      const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      clock.innerHTML = `<span class="mb-hide-sm">${day}&nbsp;&nbsp;</span>${time}`;
+    };
+    tick();
+    setInterval(tick, 15_000);
+  }
+</script>

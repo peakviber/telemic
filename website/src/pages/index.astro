@@ -1,25 +1,176 @@
 ---
 import Base from "../layouts/Base.astro";
+import AppPreview from "../components/AppPreview.astro";
 
 const repo = "https://github.com/peakviber/telemic";
 // Redirects to the newest release's Telemic.dmg; see public/_redirects.
 const download = "/download";
+const brew = "brew install --cask peakviber/tap/telemic";
+
+const steps = [
+  {
+    title: "Receiver: the Mac that gets the mic",
+    body: "Choose Receive, then Install driver. A new microphone called Telemic appears on this Mac.",
+  },
+  {
+    title: "Sender: the Mac with the real mic",
+    body: "Choose Send, pick the receiver from Nearby receivers (or type its address), and turn the mic on.",
+  },
+  {
+    title: "Allow it, then pick Telemic",
+    body: "On the receiver, click Allow for the new sender. Choose Telemic as the input in any app. Done.",
+  },
+];
+
+const uses = [
+  { title: "Remote desktop", body: "Control another Mac with Screen Sharing or any remote desktop app, and talk to it with the mic in front of you." },
+  { title: "Calls on the other Mac", body: "Join a Zoom, Meet or Teams call running on the other Mac, using your headset or laptop mic." },
+  { title: "Dictation and voice input", body: "Dictate, use voice assistants or voice chat on a Mac that has no microphone of its own, like a Mac mini." },
+  { title: "Anything else", body: "Telemic shows up as a normal microphone, so any app that records audio can use it. Surprise us." },
+];
+
+const facts = [
+  ["30–100 ms", "latency, depending on the network"],
+  ["End-to-end", "encrypted audio, with fingerprint check"],
+  ["Wi‑Fi or Tailscale", "same network or across the internet"],
+  ["Free", "and open source, MIT license"],
+];
+
+const faq = [
+  {
+    q: "What does Telemic do?",
+    a: "Telemic is a free macOS menu bar app that sends one Mac's microphone to another Mac, where it appears as a virtual microphone called Telemic. Any app on the receiving Mac can use it like a built-in mic.",
+  },
+  {
+    q: "Does it work over the internet, or only on the same Wi‑Fi?",
+    a: "Both. On the same local network it just works. Across networks, put both Macs on Tailscale. The receiver can limit itself to devices on your Tailnet.",
+  },
+  {
+    q: "How much latency is there?",
+    a: "About 30–100 ms, depending on the network. That's fine for calls, voice chat and dictation.",
+  },
+  {
+    q: "Is it private?",
+    a: "Audio is end-to-end encrypted. A sender only gets in after you allow it on the receiver, and you can compare the fingerprint shown on both Macs.",
+  },
+  {
+    q: "Which Macs does it support?",
+    a: "macOS 13 Ventura or later, on Apple silicon and Intel. Install Telemic on both Macs. The receiver needs an administrator password once, to install the Telemic microphone driver.",
+  },
+  {
+    q: "Does it work with Zoom, Teams, Discord or OBS?",
+    a: "Yes. Telemic is a regular audio input, so choose Telemic as the microphone in any app that lets you pick one.",
+  },
+  {
+    q: "Is Telemic free?",
+    a: "Yes. It's free and open source under the MIT license, and it updates itself automatically.",
+  },
+];
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Telemic",
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "macOS 13 or later",
+    description: "Free, open-source menu bar app that turns one Mac's microphone into a virtual microphone on another Mac, over Tailscale or your local network.",
+    url: "https://telemic.app/",
+    downloadUrl: "https://telemic.app/download",
+    image: "https://telemic.app/assets/og-image.png",
+    license: "https://opensource.org/licenses/MIT",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    author: { "@type": "Organization", name: "peakviber", url: "https://github.com/peakviber" },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+  },
+];
 ---
 
 <Base
-  title="Telemic — Use one Mac's mic on another Mac"
-  description="Free, open-source menu bar app. Turn one Mac's microphone into a virtual mic on another Mac, over Tailscale or your local network."
+  title="Telemic — Use one Mac's microphone on another Mac"
+  description="Free, open-source menu bar app. Turn one Mac's microphone into a virtual mic on another Mac, over Tailscale or your local network. Made for remote desktop, calls and dictation."
 >
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+  <div class="hero-band">
   <section class="hero wrap">
-    <img class="hero-icon" src="/assets/favicon.svg" alt="Telemic icon" width="104" height="104" />
-    <h1>Your Mac's mic,<br />on another Mac.</h1>
-    <p class="lead">
-      A free menu bar app. One Mac's microphone becomes a virtual mic on another — over Tailscale or your local network.
+    <div class="hero-copy">
+      <h1>Use one Mac's mic on another Mac.</h1>
+      <p class="lead">
+        Telemic is a free menu bar app. The microphone on the Mac in front of you becomes a virtual mic on another Mac — over Wi‑Fi or Tailscale. Made for remote desktop, calls and dictation.
+      </p>
+      <div class="cta">
+        <a class="button" href={download}>Download for Mac</a>
+        <a class="button secondary" href={repo}>View on GitHub</a>
+      </div>
+      <p class="brew">
+        <code id="brew-cmd">{brew}</code>
+        <button type="button" class="copy" data-copy={brew} aria-label="Copy Homebrew command">Copy</button>
+      </p>
+      <p class="fine">Free &amp; open source · macOS 13+ · Apple silicon &amp; Intel</p>
+    </div>
+    <div class="hero-preview">
+      <AppPreview />
+    </div>
+  </section>
+  </div>
+
+  <section class="section wrap" id="how" aria-labelledby="how-title">
+    <h2 id="how-title">Set up in three steps</h2>
+    <p class="section-lead">Install Telemic on both Macs. It lives in the menu bar.</p>
+    <ol class="steps">
+      {steps.map((s) => (
+        <li><h3>{s.title}</h3><p>{s.body}</p></li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="section wrap" id="uses" aria-labelledby="uses-title">
+    <h2 id="uses-title">Made for remote desktop</h2>
+    <p class="section-lead">
+      Remote desktop apps show you the other Mac's screen, but they usually don't bring your microphone along. Telemic does.
     </p>
+    <ul class="cards">
+      {uses.map((u) => (
+        <li><h3>{u.title}</h3><p>{u.body}</p></li>
+      ))}
+    </ul>
+    <dl class="facts">
+      {facts.map(([k, v]) => (
+        <div><dt>{k}</dt><dd>{v}</dd></div>
+      ))}
+    </dl>
+  </section>
+
+  <section class="section wrap" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">FAQ</h2>
+    <div class="faq">
+      {faq.map(({ q, a }) => (
+        <details><summary>{q}</summary><p>{a}</p></details>
+      ))}
+    </div>
+  </section>
+
+  <section class="section wrap closing">
+    <h2>Try it on your Macs</h2>
     <div class="cta">
       <a class="button" href={download}>Download for Mac</a>
-      <a class="button secondary" href={repo}>View source</a>
+      <a class="button secondary" href={repo}>View on GitHub</a>
     </div>
-    <p class="fine">Free &amp; open source · macOS 13+ · Apple silicon &amp; Intel</p>
   </section>
 </Base>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copy!);
+        b.textContent = "Copied";
+        setTimeout(() => (b.textContent = "Copy"), 1500);
+      } catch {}
+    }));
+</script>
