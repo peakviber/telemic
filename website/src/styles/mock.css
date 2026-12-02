@@ -135,7 +135,7 @@ a.mb-item:hover, .mb-status.open { background: var(--mb-hover); }
 
 /* ⋯ menu */
 .tm-menu {
-  position: absolute; z-index: 5; background: var(--surface); top: 40px; right: 8px; width: 270px; margin: 0; padding: 5px; list-style: none;
+  position: absolute; z-index: 5; background: var(--surface); top: calc(100% - 8px); right: 8px; width: 270px; margin: 0; padding: 5px; list-style: none;
   border: 0.5px solid var(--win-border); border-radius: 8px;
   box-shadow: 0 10px 30px rgb(0 0 0 / .22);
 }

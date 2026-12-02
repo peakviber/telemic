@@ -1,7 +1,7 @@
 ---
 // The Telemic menu bar window, rebuilt in HTML/CSS. It follows the redesigned panel
 // (header with the receiver name, mic picker + mic switch, single-choice "listen to"
-// list ending in "Stop receiving", own address row, "Send | Receive" switch at the bottom, one ⋯ menu per role).
+// list ending in "Stop receiving", own address row, "Send | Receive" switch and ⋯ at the bottom, one ⋯ menu per role).
 // Keep it in step with macos/App/Sources/Views.swift when the panel changes.
 // Glyphs are drawn here, not SF Symbols, whose license doesn't cover use on a website.
 const icons = {
@@ -32,7 +32,6 @@ const senders = ["MacBook Air", "Mac mini"];
       <div class="tm-header">
         <span class="tm-icon" set:html={icons.mic} />
         <strong>Connected to <span class="tm-dd">Studio Mac</span></strong>
-        <button class="tm-more" type="button" aria-haspopup="menu" aria-label="More" set:html={icons.more} />
       </div>
       <div class="tm-microw">
         <span class="tm-k">Mic</span>
@@ -50,7 +49,6 @@ const senders = ["MacBook Air", "Mac mini"];
       <div class="tm-header">
         <span class="tm-icon" set:html={icons.ear} />
         <strong id="tm-recv-title">Receiving</strong>
-        <button class="tm-more" type="button" aria-haspopup="menu" aria-label="More" set:html={icons.more} />
       </div>
       <div class="tm-rows" role="radiogroup" aria-label="Listen to">
         {senders.map((name, i) => (
@@ -75,13 +73,13 @@ const senders = ["MacBook Air", "Mac mini"];
       <div class="tm-addr"><span>Address · <code>100.101.12.7:47810</code></span><button type="button" class="tm-copy">Copy</button></div>
     </div>
 
-    <!-- Footer: role switch -->
+    <!-- Footer: role switch on the left, ⋯ on the right -->
     <div class="tm-footer">
-      <span>This Mac</span>
       <span class="tm-seg" role="tablist" aria-label="This Mac">
         <button type="button" role="tab" data-role="send" aria-selected="true">Send</button>
         <button type="button" role="tab" data-role="receive" aria-selected="false">Receive</button>
       </span>
+      <button class="tm-more" type="button" aria-haspopup="menu" aria-label="More" set:html={icons.more} />
     </div>
 
     {Object.entries(menus).map(([role, items]) => (
