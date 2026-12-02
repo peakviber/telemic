@@ -69,7 +69,11 @@ struct HeaderBar: View {
                 }
             }
             Spacer(minLength: 4)
-            accessory
+            // A hidden small button keeps the header as tall with or without an action on the right.
+            ZStack(alignment: .trailing) {
+                Button(" ") {}.controlSize(.small).hidden().frame(width: 0)
+                accessory
+            }
         }
     }
 
