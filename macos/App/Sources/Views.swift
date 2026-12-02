@@ -297,12 +297,14 @@ struct CopyableAddress: View {
         } label: {
             HStack(spacing: 5) {
                 Text(model.receiverAddress).font(.system(.caption, design: .monospaced))
-                // Fixed box: the copy and checkmark symbols differ in size.
-                Image(systemName: model.copied ? "checkmark" : "doc.on.doc")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 12, height: 12)
-                    .opacity(hovering.value || model.copied ? 1 : 0)
+                // Both symbols are always laid out (they differ in size), only one is visible.
+                ZStack {
+                    Image(systemName: "doc.on.doc").opacity(model.copied ? 0 : 1)
+                    Image(systemName: "checkmark").opacity(model.copied ? 1 : 0)
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .opacity(hovering.value || model.copied ? 1 : 0)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
@@ -452,11 +454,13 @@ struct VolumeControl: View {
             Button {
                 model.setMuted(peer.id, !peer.muted)
             } label: {
-                // Fixed box: the muted and unmuted symbols differ in size.
-                Image(systemName: peer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 16)
-                    .contentShape(Rectangle())
+                // Both symbols are always laid out (they differ in size), only one is visible.
+                ZStack {
+                    Image(systemName: "speaker.wave.2.fill").opacity(peer.muted ? 0 : 1)
+                    Image(systemName: "speaker.slash.fill").opacity(peer.muted ? 1 : 0)
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(peer.muted ? L("取消静音", "Unmute") : L("静音", "Mute"))
