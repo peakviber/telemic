@@ -18,6 +18,7 @@ just work.
 
 1. Download [Telemic.dmg](https://telemic.peakviber.com/download) (or any version from [Releases](../../releases)) and drag **Telemic** to
    Applications on every Mac. Requires macOS 13 or later (Apple silicon or Intel).
+   Or with Homebrew: `brew install --cask peakviber/tap/telemic`
 2. Open it — it lives in the menu bar. Signed releases update themselves (⋯ → Check for Updates…).
 
 ## Use

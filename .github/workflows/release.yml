@@ -10,6 +10,8 @@
 #     NOTARY_KEY (contents of the .p8), NOTARY_KEY_ID, NOTARY_ISSUER
 #   or an Apple ID with an app-specific password:
 #     NOTARY_APPLE_ID, NOTARY_PASSWORD, NOTARY_TEAM_ID
+#   TAP_DEPLOY_KEY              private half of a write deploy key on peakviber/homebrew-tap
+#                               (optional: without it the Homebrew cask is not bumped)
 name: Release
 
 on:
@@ -127,8 +129,36 @@ jobs:
           cp "dist/Telemic-$VERSION.dmg" dist/Telemic.dmg
           gh release upload "$TAG" "dist/Telemic-$VERSION.dmg" dist/Telemic.dmg dist/appcast.xml --clobber
 
+      # Point the Homebrew cask (brew install --cask peakviber/tap/telemic) at the DMG just
+      # uploaded. Also runs on a rebuild, since re-notarizing changes the DMG's checksum, but only
+      # for the latest release, so rebuilding an old tag never moves the cask backwards.
+      - name: Bump Homebrew cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          [ -n "$TAP_DEPLOY_KEY" ] || { echo "::warning::TAP_DEPLOY_KEY is not set; cask not bumped"; exit 0; }
+          LATEST=$(gh release view --json tagName --jq .tagName)
+          [ "$TAG" = "$LATEST" ] || { echo "$TAG is not the latest release ($LATEST); cask not bumped"; exit 0; }
+          SHA=$(shasum -a 256 "dist/Telemic-$VERSION.dmg" | cut -d' ' -f1)
+          TAP="$RUNNER_TEMP/homebrew-tap"
+          (umask 077; printf '%s\n' "$TAP_DEPLOY_KEY" > "$RUNNER_TEMP/tap_deploy_key")
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/github_known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/github_known_hosts"
+          git clone --depth 1 git@github.com:peakviber/homebrew-tap.git "$TAP"
+          cd "$TAP"
+          sed -i '' -E "s/^  version \".*\"$/  version \"$VERSION\"/; s/^  sha256 \".*\"$/  sha256 \"$SHA\"/" Casks/telemic.rb
+          grep -q "^  version \"$VERSION\"$" Casks/telemic.rb && grep -q "^  sha256 \"$SHA\"$" Casks/telemic.rb \
+            || { echo "Could not update Casks/telemic.rb"; exit 1; }
+          if git diff --quiet; then echo "Cask already at $VERSION ($SHA)"; exit 0; fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qam "telemic $VERSION"
+          git push -q origin HEAD
+          echo "Cask bumped to $VERSION ($SHA)"
+
       - name: Clean up
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/sparkle.key" "$RUNNER_TEMP/notary.p8"
+          rm -f "$RUNNER_TEMP/sparkle.key" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/tap_deploy_key"
