@@ -9,6 +9,7 @@
 //   brand/menubar-preview.png                        every menu bar state, dark and light
 //   brand/web/favicon.svg, favicon.ico, favicon-32.png, icon-512.png, apple-touch-icon.png
 //   brand/web/og-image.png                           Open Graph card, 1200×630
+//   brand/github-social-preview.png                  same card, 1280×640 (repo Settings → Social preview)
 import AppKit
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -131,25 +132,31 @@ for (size, png) in zip(icoSizes, icoPNGs) {
 icoPNGs.forEach { ico.append($0) }
 write(ico, "brand/web/favicon.ico")
 
-// Open Graph card: icon, name, tagline on a dark field.
-write(bitmap(1200, 630) { ctx in
-    let bg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                        colors: [NSColor(red: 0.04, green: 0.07, blue: 0.14, alpha: 1).cgColor,
-                                 NSColor(red: 0.07, green: 0.13, blue: 0.24, alpha: 1).cgColor] as CFArray,
-                        locations: [0, 1])!
-    ctx.drawLinearGradient(bg, start: CGPoint(x: 0, y: 630), end: CGPoint(x: 1200, y: 0), options: [])
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 40, color: NSColor.black.withAlphaComponent(0.5).cgColor)
-    plate.draw(in: NSRect(x: 110, y: 175, width: 280, height: 280))
-    ctx.restoreGState()
-    let title: [NSAttributedString.Key: Any] = [.font: inter("Bold", 112),
-                                                .foregroundColor: NSColor.white, .kern: -1.5]
-    let tagline: [NSAttributedString.Key: Any] = [.font: inter("Medium", 40),
-                                                  .foregroundColor: NSColor(red: 0.70, green: 0.78, blue: 0.90, alpha: 1)]
-    NSAttributedString(string: "Telemic", attributes: title).draw(at: NSPoint(x: 450, y: 318))
-    let line = NSAttributedString(string: "Use one Mac’s microphone\non another Mac", attributes: tagline)
-    line.draw(with: NSRect(x: 454, y: 196, width: 700, height: 110), options: [.usesLineFragmentOrigin])
-}, "brand/web/og-image.png")
+// Open Graph card: icon, name, tagline on a dark field. The layout is drawn for 1200×630
+// and centred on larger canvases (GitHub's social preview wants 1280×640).
+func card(_ w: Int, _ h: Int) -> Data {
+    bitmap(w, h) { ctx in
+        let bg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                            colors: [NSColor(red: 0.04, green: 0.07, blue: 0.14, alpha: 1).cgColor,
+                                     NSColor(red: 0.07, green: 0.13, blue: 0.24, alpha: 1).cgColor] as CFArray,
+                            locations: [0, 1])!
+        ctx.drawLinearGradient(bg, start: CGPoint(x: 0, y: h), end: CGPoint(x: w, y: 0), options: [])
+        ctx.translateBy(x: CGFloat(w - 1200) / 2, y: CGFloat(h - 630) / 2)
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 40, color: NSColor.black.withAlphaComponent(0.5).cgColor)
+        plate.draw(in: NSRect(x: 110, y: 175, width: 280, height: 280))
+        ctx.restoreGState()
+        let title: [NSAttributedString.Key: Any] = [.font: inter("Bold", 112),
+                                                    .foregroundColor: NSColor.white, .kern: -1.5]
+        let tagline: [NSAttributedString.Key: Any] = [.font: inter("Medium", 40),
+                                                      .foregroundColor: NSColor(red: 0.70, green: 0.78, blue: 0.90, alpha: 1)]
+        NSAttributedString(string: "Telemic", attributes: title).draw(at: NSPoint(x: 450, y: 318))
+        let line = NSAttributedString(string: "Use one Mac’s microphone\non another Mac", attributes: tagline)
+        line.draw(with: NSRect(x: 454, y: 196, width: 700, height: 110), options: [.usesLineFragmentOrigin])
+    }
+}
+write(card(1200, 630), "brand/web/og-image.png")
+write(card(1280, 640), "brand/github-social-preview.png")
 
 // MARK: - Menu bar
 

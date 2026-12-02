@@ -3,7 +3,7 @@ import { defineConfig, fontProviders } from "astro/config";
 
 export default defineConfig({
   // Production URL; makes og:image absolute.
-  site: "https://telemic.peakviber.com",
+  site: "https://telemic.app",
   fonts: [
     {
       // Inter (variable) from Fontsource, Latin subset only. Downloaded at build time

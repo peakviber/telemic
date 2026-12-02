@@ -11,7 +11,7 @@ export default defineConfig({
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",
     },
-    domains: ["telemic.peakviber.com"],
+    domains: ["telemic.app"],
     // Serve only at the custom domain: no telemic-website.<account>.workers.dev copy.
     workersDev: false,
     // Per-version preview links (used by PR preview builds) stay on.
