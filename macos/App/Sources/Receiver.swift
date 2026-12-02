@@ -196,6 +196,7 @@ final class ReceiverEngine {
 
     func stop() {
         q.sync {
+            onUpdate = nil; onLive = nil; onPending = nil
             mixTimer?.cancel(); mixTimer = nil
             uiTimer?.cancel(); uiTimer = nil
             socket?.close(); socket = nil

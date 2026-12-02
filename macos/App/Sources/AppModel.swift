@@ -71,8 +71,14 @@ final class AppModel: ObservableObject {
     }
 
     private func activate() {
-        receiverEngine?.stop(); receiverEngine = nil
-        senderEngine?.stop(); senderEngine = nil
+        // Stopping takes a moment (the audio engine, sockets), so it happens off the main
+        // thread and the panel switches at once. The new engine never needs the old one's
+        // port: switching always goes between a sender and a receiver.
+        let oldReceiver = receiverEngine, oldSender = senderEngine
+        receiverEngine = nil; senderEngine = nil
+        if oldReceiver != nil || oldSender != nil {
+            DispatchQueue.global(qos: .userInitiated).async { oldReceiver?.stop(); oldSender?.stop() }
+        }
         receiverSent = 0; senderSent = 0
         switch role {
         case .receive:
@@ -84,7 +90,7 @@ final class AppModel: ObservableObject {
             e.start()
             receiverEngine = e
         case .send:
-            refreshInputs()
+            inputs = AudioDevices.inputs()
             let e = SenderEngine()
             e.onUpdate = { [weak self] s in self?.apply(s) }
             e.onLive = { [weak self] l in if self?.live.sender != l { self?.live.sender = l } }
@@ -241,9 +247,13 @@ final class AppModel: ObservableObject {
         telemicIsDefault = AudioDevices.defaultInputUID() == AudioDevices.telemicUID
     }
 
+    /// The notice goes away at once; Core Audio's answer (it can take a moment) confirms it.
     func makeTelemicDefault() {
-        AudioDevices.setDefaultInput(uid: AudioDevices.telemicUID)
-        refreshDefaultInput()
+        telemicIsDefault = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            AudioDevices.setDefaultInput(uid: AudioDevices.telemicUID)
+            DispatchQueue.main.async { self.refreshDefaultInput() }
+        }
     }
 
     // MARK: Sender
@@ -287,7 +297,16 @@ final class AppModel: ObservableObject {
     func removeSaved(_ e: Endpoint) { onSender({ $0.saved.removeAll { $0.endpoint == e } }) { $0.removeSaved(e) } }
     func clearSaved() { onSender({ $0.saved.removeAll() }) { $0.clearSaved() } }
     func setInput(_ uid: String?) { onSender({ $0.inputUID = uid }) { $0.setInput(uid: uid) } }
-    func refreshInputs() { inputs = AudioDevices.inputs() }
+    /// Core Audio can be slow to list devices (Bluetooth), so read them off the main thread
+    /// and keep showing the current list until the new one is ready.
+    func refreshInputs() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let list = AudioDevices.inputs()
+            DispatchQueue.main.async {
+                if self.inputs.map({ "\($0.uid)|\($0.name)" }) != list.map({ "\($0.uid)|\($0.name)" }) { self.inputs = list }
+            }
+        }
+    }
 
     // MARK: Diagnostics
 
@@ -431,14 +450,24 @@ final class AppModel: ObservableObject {
 
     // MARK: App
 
+    /// The checkmark flips at once; registering with launchd happens off the main thread and
+    /// the real status (or an error) follows.
     func setOpenAtLogin(_ on: Bool) {
-        do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginError = nil
-        } catch {
-            loginError = error.localizedDescription
+        openAtLogin = on
+        loginError = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            var err: String?
+            do {
+                if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                err = error.localizedDescription
+            }
+            let enabled = SMAppService.mainApp.status == .enabled
+            DispatchQueue.main.async {
+                self.loginError = err
+                self.openAtLogin = enabled
+            }
         }
-        openAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     func quit() {

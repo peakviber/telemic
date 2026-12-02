@@ -157,6 +157,7 @@ final class SenderEngine {
     func stop() {
         if let o = wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); wakeObserver = nil }
         q.sync {
+            onUpdate = nil; onLive = nil
             pathMonitor?.cancel(); pathMonitor = nil
             heartbeat?.cancel(); heartbeat = nil
             ui?.cancel(); ui = nil
@@ -238,13 +239,20 @@ final class SenderEngine {
         userAction { [self] in
             discovering = true
             discovered.removeAll()
-            let hosts = Tailnet.peers().filter { $0.online && $0.os == "macOS" }.map(\.ip) + ["255.255.255.255"]
-            for host in hosts {
-                for port in Wire.receiverPorts {
-                    if let a = Endpoint(host: host, port: port).resolve() { socket.send(Wire.discover(), to: a) }
+            // Asking Tailscale for its peers can take a moment (it may run the CLI), so do it
+            // off the engine queue: connecting or switching the mic shouldn't wait for it.
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let hosts = Tailnet.peers().filter { $0.online && $0.os == "macOS" }.map(\.ip) + ["255.255.255.255"]
+                self?.q.async {
+                    guard let self else { return }
+                    for host in hosts {
+                        for port in Wire.receiverPorts {
+                            if let a = Endpoint(host: host, port: port).resolve() { self.socket.send(Wire.discover(), to: a) }
+                        }
+                    }
+                    self.q.asyncAfter(deadline: .now() + 2) { [weak self] in self?.discovering = false }
                 }
             }
-            q.asyncAfter(deadline: .now() + 2) { [weak self] in self?.discovering = false }
         }
     }
 
