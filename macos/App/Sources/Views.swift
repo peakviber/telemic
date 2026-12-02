@@ -505,7 +505,9 @@ struct PeerRow: View {
     let peer: ReceiverEngine.PeerView
     @State private var hovering = false
 
-    private var selected: Bool { model.receiver.selected == peer.id && peer.online }
+    /// The one being listened to, or waited for while it's offline: it keeps its meter line
+    /// either way, so the row doesn't change height when that sender comes and goes.
+    private var selected: Bool { model.receiver.selected == peer.id }
 
     /// Selected: a light fill. A row you can click shows a lighter one on hover.
     private var rowFill: Double {
@@ -545,7 +547,7 @@ struct PeerRow: View {
             // name stays put; selecting only adds the lines below it.
             .frame(height: 18)
             if selected {
-                PeerMeter(id: peer.id, active: !peer.muted).padding(.leading, 20)
+                PeerMeter(id: peer.id, active: peer.online && !peer.muted).padding(.leading, 20)
                     .transition(.opacity)
                 if let note = peer.version.note(ours: AppModel.version) {
                     VersionBadge(note: note).padding(.leading, 20)
@@ -612,7 +614,7 @@ struct SenderContextMenu: View {
         Button(L("重命名…", "Rename…")) { model.rename(peer) }
         Divider()
         Text(L("指纹 \(peer.fingerprint)", "Fingerprint \(peer.fingerprint)"))
-        Text(peer.endpoint)
+        if !peer.endpoint.isEmpty { Text(peer.endpoint) }
         if peer.alias != nil { Text(L("原名：\(peer.name)", "Own name: \(peer.name)")) }
         Divider()
         Button(L("移除并撤销授权", "Remove and revoke")) { model.forget(peer.id) }

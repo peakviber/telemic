@@ -79,6 +79,9 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
 
         init(id: UUID, endpoint: sockaddr_in) { self.id = id; self.endpoint = endpoint }
 
+        /// Said hello since this engine started (a remembered sender hasn't yet, so it has no address).
+        var heard: Bool { !salt.isEmpty }
+
         func resetStream() {
             jitter.reset()
             playout.reset()
@@ -111,6 +114,9 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
 
     // Persisted settings.
     private var approvals: [String: Approval]           // by base64 public key
+    /// The approved senders' names and keys, as last saved, so the list shows them (offline)
+    /// from the start instead of only after their next hello.
+    private var remembered: [String: [String: String]]  // by sender ID
     private var muted: Set<UUID>
     private var gains: [UUID: Float]
     private var aliases: [UUID: String]
@@ -144,7 +150,19 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
         selected = d.string(forKey: "receiver.selected").flatMap(UUID.init(uuidString:))
         stopped = d.bool(forKey: "receiver.stopped")
         tailnetOnly = d.bool(forKey: "receiver.tailnetOnly")
+        remembered = d.dictionary(forKey: "receiver.senders") as? [String: [String: String]] ?? [:]
+        for (idString, r) in remembered {
+            guard let id = UUID(uuidString: idString), let name = r["name"], let key = r["key"],
+                  approvals[key] == .approved, let publicKey = Data(base64Encoded: key) else { continue }
+            let p = Peer(id: id, endpoint: sockaddr_in())
+            p.name = name
+            p.publicKey = publicKey
+            peers[id] = p
+        }
     }
+
+    /// The structural state right now, before the first update arrives.
+    var currentSnapshot: Snapshot { q.sync { snapshot() } }
 
     // MARK: Lifecycle
 
@@ -232,6 +250,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
             }
             approvals[p.publicKey.base64EncodedString()] = .approved
             saveApprovals()
+            saveRemembered()
             if selected == nil, !stopped { setSelected(id) }
             reply(to: p)
         }
@@ -246,7 +265,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
             peers[id] = nil
             aliases[id] = nil
             gains[id] = nil
-            saveAliases(); saveGains()
+            saveAliases(); saveGains(); saveRemembered()
             if selected == id { setSelected(nil) }
             Log.info("forgot \(p.name)")
         }
@@ -361,7 +380,10 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
             let cb = onPending, id = p.id, name = h.name, fp = Crypto.fingerprint(h.publicKey)
             DispatchQueue.main.async { cb?(id, name, fp) }
         }
-        if selected == nil, !stopped, approval(of: p) == .approved { setSelected(p.id) }
+        if approval(of: p) == .approved {
+            saveRemembered()     // also picks up senders approved before 0.8, and new names
+            if selected == nil, !stopped { setSelected(p.id) }
+        }
         reply(to: p)
     }
 
@@ -402,6 +424,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     }
 
     private func reply(to p: Peer) {
+        guard p.heard else { return }     // remembered, but no address yet this time
         let state: Wire.LinkState
         switch approval(of: p) {
         case nil: state = .pending
@@ -499,6 +522,14 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     }
 
     private func saveApprovals() { defaults.set(approvals.mapValues(\.rawValue), forKey: "receiver.approvals") }
+    /// Writes only when something changed: it runs on every hello from an approved sender.
+    private func saveRemembered() {
+        let now = Dictionary(uniqueKeysWithValues: peers.values.filter { approval(of: $0) == .approved }
+            .map { ($0.id.uuidString, ["name": $0.name, "key": $0.publicKey.base64EncodedString()]) })
+        guard now != remembered else { return }
+        remembered = now
+        defaults.set(now, forKey: "receiver.senders")
+    }
     private func saveGains() {
         defaults.set(Dictionary(uniqueKeysWithValues: gains.map { ($0.key.uuidString, Double($0.value)) }), forKey: "receiver.gains")
     }
@@ -528,23 +559,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
         failOver()
         // Drop senders that have been gone for a minute and were never approved.
         peers = peers.filter { approval(of: $0.value) != nil || Date().timeIntervalSince($0.value.lastSeen) < 60 }
-        var s = Snapshot()
-        s.listening = socket != nil
-        s.error = bindError
-        s.port = port
-        s.selected = selected
-        s.stopped = stopped
-        s.actions = actions
-        s.tailnetOnly = tailnetOnly
-        s.peers = peers.values
-            .map { p in
-                PeerView(id: p.id, name: p.name, alias: aliases[p.id], fingerprint: Crypto.fingerprint(p.publicKey),
-                         endpoint: Endpoint(p.endpoint).description, approval: approval(of: p),
-                         online: isOnline(p), audible: isAudible(p), muted: muted.contains(p.id),
-                         gain: gains[p.id] ?? 1,
-                         version: p.version.map { .known($0) } ?? (p.hellos >= 3 ? .legacy : .unknown))
-            }
-            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        let s = snapshot()
 
         var live: Live?
         if meters {
@@ -559,11 +574,32 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
             live = l
         }
 
-        // The endpoint string changes when a sender's port changes; that's rare, fine to publish.
         let cb = onUpdate, liveCb = onLive
         DispatchQueue.main.async {
             cb?(s)
             if let live { liveCb?(live) }
         }
+    }
+
+    private func snapshot() -> Snapshot {
+        var s = Snapshot()
+        s.listening = socket != nil
+        s.error = bindError
+        s.port = port
+        s.selected = selected
+        s.stopped = stopped
+        s.actions = actions
+        s.tailnetOnly = tailnetOnly
+        // The endpoint string changes when a sender's port changes; that's rare, fine to publish.
+        s.peers = peers.values
+            .map { p in
+                PeerView(id: p.id, name: p.name, alias: aliases[p.id], fingerprint: Crypto.fingerprint(p.publicKey),
+                         endpoint: p.heard ? Endpoint(p.endpoint).description : "", approval: approval(of: p),
+                         online: isOnline(p), audible: isAudible(p), muted: muted.contains(p.id),
+                         gain: gains[p.id] ?? 1,
+                         version: p.version.map { .known($0) } ?? (p.hellos >= 3 ? .legacy : .unknown))
+            }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        return s
     }
 }

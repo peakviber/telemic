@@ -101,6 +101,9 @@ final class AppModel {
                 if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, fingerprint: fp) }
             }
             receiverEngine = e
+            // Start from this engine's state (its remembered senders, offline), not what the
+            // last receiving session left behind.
+            receiver = e.currentSnapshot
             // After a quick receive → send → receive, the old receiver may still hold the port.
             stopping.notify(queue: .main) { [weak self] in
                 if let self, self.receiverEngine === e { e.start() }
