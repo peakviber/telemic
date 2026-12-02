@@ -11,7 +11,6 @@ export default defineConfig({
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",
     },
-    // TODO(#5): once the domain is chosen, add e.g.
-    // domains: ["telemic.example"],
+    domains: ["telemic.peakviber.com"],
   },
 });

@@ -11,5 +11,8 @@
   "devDependencies": {
     "astro": "^7.4.14",
     "cf": "^1.0.0-rc.7"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }
