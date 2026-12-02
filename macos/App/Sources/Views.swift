@@ -48,47 +48,88 @@ enum PanelAnimation {
     static var symbolSwap: ContentTransition { .symbolEffect(.replace, options: .speed(2)) }
 }
 
-/// The menu bar window doesn't follow its content's height by itself (and with `minHeight: 0`
-/// on MenuView, AppKit no longer grows it either). Size it to the content, keeping the top
-/// edge in place, and animate the change while the panel is open.
+/// Keeps the menu bar window exactly as tall as its content, top edge in place. MenuBarExtra
+/// sizes its window when it first shows it and afterwards only ever grows it (with
+/// `minHeight: 0` on MenuView, not even that), so all fitting happens here:
+/// - every new content height from SwiftUI: while the panel is open, the window animates to it
+///   on the panel's curve;
+/// - the window attached, shown again, or resized by anyone else: fitted at once to the last
+///   content height, so it can never keep a stale size.
 private struct FitWindowToContent: NSViewRepresentable {
     let height: CGFloat
 
-    /// Remembers when the panel was last opened: right after opening, the window is fitted
-    /// at once (no animation); after that, height changes animate.
-    final class Coordinator {
-        weak var window: NSWindow?
-        var shownAt = Date.distantPast
-        var observer: Any?
-        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+    func makeNSView(context: Context) -> WindowFitter { WindowFitter() }
+
+    func updateNSView(_ view: WindowFitter, context: Context) {
+        let height = height
+        // Outside SwiftUI's update: resizing the window lays the content out again.
+        DispatchQueue.main.async { view.fit(height) }
+    }
+}
+
+private final class WindowFitter: NSView {
+    private var target: CGFloat = 0
+    private var shownAt = Date.distantPast
+    private var generation = 0         // bumps on every fit, so a finished animation knows it's stale
+    private var animating = false
+    private var resizing = false       // our own setFrame, as opposed to someone else's resize
+    private var observers: [NSObjectProtocol] = []
+
+    func fit(_ height: CGFloat) {
+        guard height > 0, height != target else { return }
+        target = height
+        apply(animated: true)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        let height = height
-        let c = context.coordinator
-        DispatchQueue.main.async {
-            guard height > 0, let w = view.window else { return }
-            if c.window !== w {
-                c.window = w
-                PanelWindow.current = w
-                c.shownAt = Date()
-                if let o = c.observer { NotificationCenter.default.removeObserver(o) }
-                c.observer = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
-                                                                    object: w, queue: .main) { _ in c.shownAt = Date() }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers = []
+        guard let w = window else { return }
+        PanelWindow.current = w
+        shownAt = Date()
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: w, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.shownAt = Date()
+                self?.apply(animated: false)
             }
-            let content = w.contentRect(forFrameRect: w.frame)
-            guard abs(content.height - height) > 1 else { return }
-            let fitted = w.frameRect(forContentRect: NSRect(x: content.minX, y: content.maxY - height,
-                                                            width: content.width, height: height))
-            guard w.isVisible, Date().timeIntervalSince(c.shownAt) > 0.3 else { w.setFrame(fitted, display: true); return }
-            // While the panel is open, the window follows the content with the same curve.
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = PanelAnimation.duration
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                w.animator().setFrame(fitted, display: true)
+        })
+        observers.append(center.addObserver(forName: NSWindow.didResizeNotification, object: w, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let self, !self.resizing, !self.animating { self.apply(animated: false) }
+            }
+        })
+        apply(animated: false)
+    }
+
+    private func apply(animated: Bool) {
+        guard target > 0, let w = window else { return }
+        let content = w.contentRect(forFrameRect: w.frame)
+        guard abs(content.height - target) > 0.5 else { return }
+        let fitted = w.frameRect(forContentRect: NSRect(x: content.minX, y: content.maxY - target,
+                                                        width: content.width, height: target))
+        generation += 1
+        // Hidden, just opened, or correcting someone else's resize: at once.
+        guard animated, w.isVisible, Date().timeIntervalSince(shownAt) > 0.3 else {
+            animating = false
+            resizing = true
+            w.setFrame(fitted, display: true)
+            resizing = false
+            return
+        }
+        // Open: the window follows the content on the same curve.
+        let current = generation
+        animating = true
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = PanelAnimation.duration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            w.animator().setFrame(fitted, display: true)
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == current else { return }
+                self.animating = false
+                self.apply(animated: false)   // whatever happened meanwhile, end exactly fitted
             }
         }
     }
