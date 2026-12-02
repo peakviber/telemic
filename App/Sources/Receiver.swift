@@ -2,11 +2,10 @@ import CryptoKit
 import Foundation
 import IOKit.pwr_mgt
 
-/// Host side: accepts senders, decrypts and decodes their audio, mixes the
-/// selected ones, and hands PCM to the Telemic driver over loopback.
+/// Host side: accepts senders, decrypts and decodes their audio, plays the
+/// selected one, and hands PCM to the Telemic driver over loopback.
 final class ReceiverEngine {
     enum Approval: String, Codable { case approved, denied }
-    enum Mode: String, Codable { case single, mix }
 
     struct PeerView: Identifiable, Equatable {
         let id: UUID
@@ -29,7 +28,6 @@ final class ReceiverEngine {
         var listening = false
         var error: String?
         var port: UInt16 = Wire.defaultPort
-        var mode: Mode = .single
         var selected: UUID?
         var tailnetOnly = false
         var peers: [PeerView] = []
@@ -108,7 +106,6 @@ final class ReceiverEngine {
     private var muted: Set<UUID>
     private var gains: [UUID: Float]
     private var aliases: [UUID: String]
-    private var mode: Mode
     private var selected: UUID?
     private var tailnetOnly: Bool
 
@@ -132,7 +129,7 @@ final class ReceiverEngine {
             .compactMap { k, v in UUID(uuidString: k).map { ($0, Float(v)) } })
         aliases = Dictionary(uniqueKeysWithValues: (d.dictionary(forKey: "receiver.aliases") as? [String: String] ?? [:])
             .compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
-        mode = Mode(rawValue: d.string(forKey: "receiver.mode") ?? "") ?? .single
+        d.removeObject(forKey: "receiver.mode")   // "Mix all" was removed in 0.7.1
         selected = d.string(forKey: "receiver.selected").flatMap(UUID.init(uuidString:))
         tailnetOnly = d.bool(forKey: "receiver.tailnetOnly")
     }
@@ -190,7 +187,7 @@ final class ReceiverEngine {
             approvals[p.publicKey.base64EncodedString()] = approve ? .approved : .denied
             saveApprovals()
             Log.info("\(approve ? "approved" : "denied") \(p.name) (\(Crypto.fingerprint(p.publicKey)))")
-            if approve, mode == .single, selected == nil { setSelected(id) }
+            if approve, selected == nil { setSelected(id) }
             reply(to: p)
         }
     }
@@ -207,14 +204,6 @@ final class ReceiverEngine {
             saveAliases(); saveGains()
             if selected == id { setSelected(nil) }
             Log.info("forgot \(p.name)")
-        }
-    }
-
-    func setMode(_ m: Mode) {
-        q.async { [self] in
-            mode = m
-            defaults.set(m.rawValue, forKey: "receiver.mode")
-            peers.values.forEach { reply(to: $0) }
         }
     }
 
@@ -311,7 +300,7 @@ final class ReceiverEngine {
             let cb = onPending, id = p.id, name = h.name, fp = Crypto.fingerprint(h.publicKey)
             DispatchQueue.main.async { cb?(id, name, fp) }
         }
-        if mode == .single, selected == nil, approval(of: p) == .approved { setSelected(p.id) }
+        if selected == nil, approval(of: p) == .approved { setSelected(p.id) }
         reply(to: p)
     }
 
@@ -430,7 +419,7 @@ final class ReceiverEngine {
 
     private func isAudible(_ p: Peer) -> Bool {
         guard approval(of: p) == .approved, !muted.contains(p.id) else { return false }
-        return mode == .mix || selected == p.id
+        return selected == p.id
     }
 
     private func setSelected(_ id: UUID?) {
@@ -446,12 +435,11 @@ final class ReceiverEngine {
         defaults.set(Dictionary(uniqueKeysWithValues: aliases.map { ($0.key.uuidString, $0.value) }), forKey: "receiver.aliases")
     }
 
-    /// Single mode: if the selected sender has been gone for a few seconds and another
+    /// If the selected sender has been gone for a few seconds and another
     /// approved, unmuted sender is online, listen to that one instead, so the microphone
     /// doesn't go silent when you move to another Mac. No switching back when the old one
     /// returns; the user can still pick any sender by hand.
     private func failOver() {
-        guard mode == .single else { return }
         let goneSince = selected.flatMap { peers[$0] }.map { max($0.lastSeen, startedAt) } ?? startedAt
         guard Date().timeIntervalSince(goneSince) > Self.failOverAfter else { return }
         let candidates = peers.values.filter { approval(of: $0) == .approved && !muted.contains($0.id) && isOnline($0) && $0.id != selected }
@@ -470,7 +458,6 @@ final class ReceiverEngine {
         s.listening = socket != nil
         s.error = bindError
         s.port = port
-        s.mode = mode
         s.selected = selected
         s.tailnetOnly = tailnetOnly
         s.peers = peers.values

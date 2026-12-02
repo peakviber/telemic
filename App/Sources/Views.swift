@@ -18,6 +18,25 @@ struct MenuView: View {
         }
         .padding(14)
         .frame(width: 320)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { FitWindowToContent(height: $0.size.height) })
+    }
+}
+
+/// The menu bar window grows with its content but never shrinks back (say, once the
+/// "install the driver" card is gone). Size it to the content, keeping the top edge in place.
+private struct FitWindowToContent: NSViewRepresentable {
+    let height: CGFloat
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        let height = height
+        DispatchQueue.main.async {
+            guard height > 0, let w = view.window else { return }
+            let content = w.contentRect(forFrameRect: w.frame)
+            guard abs(content.height - height) > 1 else { return }
+            let fitted = NSRect(x: content.minX, y: content.maxY - height, width: content.width, height: height)
+            w.setFrame(w.frameRect(forContentRect: fitted), display: true)
+        }
     }
 }
 
@@ -179,14 +198,6 @@ struct ReceiverView: View {
             if approved.isEmpty {
                 EmptyReceiver()
             } else {
-                if approved.count >= 2 {
-                    Picker("", selection: Binding(get: { model.receiver.mode }, set: { model.setMode($0) })) {
-                        Text(L("只听一台", "One")).tag(ReceiverEngine.Mode.single)
-                        Text(L("混合全部", "Mix all")).tag(ReceiverEngine.Mode.mix)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
                 VStack(spacing: 2) {
                     ForEach(online) { p in SenderRow(peer: p, count: approved.count) }
                     ForEach(offline) { p in OfflineRow(peer: p) }
@@ -297,10 +308,11 @@ struct SenderRow: View {
     let peer: ReceiverEngine.PeerView
     let count: Int          // approved senders, online or not
 
-    private var choosing: Bool { count >= 2 && model.receiver.mode == .single }
+    private var choosing: Bool { count >= 2 }
     private var selected: Bool { model.receiver.selected == peer.id }
-    /// Muting matters when mixing, or when there's only one sender to silence.
-    private var showsMute: Bool { model.receiver.mode == .mix || count == 1 }
+    /// With several senders, choosing another one is how you silence this one; a sender
+    /// that is already muted always keeps its button so it can be unmuted.
+    private var showsMute: Bool { count == 1 || peer.muted }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {

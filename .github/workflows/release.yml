@@ -29,14 +29,25 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 150
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
+
+      # The SDK an app links against decides its look: built with an older one, current macOS
+      # draws it in compatibility mode (square corners, no glass). Use the newest Xcode on the
+      # runner and refuse to ship from anything older than the macOS 26 SDK.
+      - name: Newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          SDK=$(xcrun --show-sdk-version)
+          echo "Using $XCODE, macOS SDK $SDK"
+          [ "${SDK%%.*}" -ge 26 ] || { echo "macOS SDK $SDK is too old"; exit 1; }
 
       - name: Version from tag
         run: |

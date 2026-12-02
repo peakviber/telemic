@@ -291,7 +291,9 @@ final class SenderEngine {
         }
         let hello = Wire.Hello(senderID: Identity.deviceID, publicKey: Identity.publicKey, salt: salt, name: Identity.name)
         socket.send(hello.encode(), to: targetAddr!)
-        if receiverVersion == nil { socket.send(Wire.version(id: Identity.deviceID, AppVersion.current), to: targetAddr!) }
+        // Always, not just until we know theirs: a receiver that restarted (or was updated)
+        // has forgotten ours, and would otherwise label us "older version".
+        socket.send(Wire.version(id: Identity.deviceID, AppVersion.current), to: targetAddr!)
         socket.send(Wire.ping(DispatchTime.now().uptimeNanoseconds), to: targetAddr!)
         if silent, link != .keyChanged, link != .connecting {
             link = .connecting

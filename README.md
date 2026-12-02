@@ -38,7 +38,7 @@ just work.
 **Back on the receiver**, allow the new sender (in the panel or the notification). Compare the
 fingerprint shown on both Macs if you want to be sure it's yours.
 
-With two or more senders the receiver can listen to **One** (click a sender to choose) or **Mix all**.
+With two or more senders the receiver plays one at a time: click a sender to choose it.
 Everything else is in the **⋯** menu:
 
 | Role | In ⋯ / right-click | Default |

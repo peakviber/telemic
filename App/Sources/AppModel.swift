@@ -115,7 +115,6 @@ final class AppModel: ObservableObject {
 
     func decide(_ id: UUID, approve: Bool) { receiverEngine?.decide(id, approve: approve) }
     func forget(_ id: UUID) { receiverEngine?.forget(id) }
-    func setMode(_ m: ReceiverEngine.Mode) { receiverEngine?.setMode(m) }
     func select(_ id: UUID) { receiverEngine?.select(id) }
     func setMuted(_ id: UUID, _ on: Bool) { receiverEngine?.setMuted(id, on) }
     func setGain(_ id: UUID, _ g: Float) { receiverEngine?.setGain(id, g) }
@@ -261,7 +260,7 @@ final class AppModel: ObservableObject {
         switch role {
         case .receive:
             lines.append("driver: \(driver) · default input is Telemic: \(telemicIsDefault)")
-            lines.append("listening: \(receiver.listening) · error: \(receiver.error ?? "-") · mode: \(receiver.mode.rawValue) · tailnet only: \(receiver.tailnetOnly)")
+            lines.append("listening: \(receiver.listening) · error: \(receiver.error ?? "-") · tailnet only: \(receiver.tailnetOnly)")
             for p in receiver.peers {
                 let l = live.receiver.loss[p.id]
                 let loss = l.map { String(format: "%.1f%%", $0.network * 100) } ?? "-"
@@ -296,8 +295,6 @@ final class AppModel: ObservableObject {
             let approved = receiver.peers.filter { $0.approval == .approved }
             if approved.isEmpty { return L("等待发送端", "Waiting for a sender") }
             if !approved.contains(where: \.online) { return L("没有在线的发送端", "No sender online") }
-            let live = approved.filter { $0.online && $0.audible }.count
-            if receiver.mode == .mix, live > 1 { return L("正在接收 \(live) 台", "Receiving \(live) senders") }
             return L("正在接收", "Receiving")
         case .send:
             guard let target = sender.target else { return L("选择接收端", "Choose a receiver") }
