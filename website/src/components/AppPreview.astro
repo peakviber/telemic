@@ -10,6 +10,7 @@ const icons = {
   ear: `<svg viewBox="0 0 16 16"><path d="M4 6.2a4.2 4.2 0 0 1 8.4 0c0 2.3-1.6 3-2.3 4.3-.6 1.1-.6 3.5-2.6 3.5-1.2 0-2-.8-2.2-1.8M6.4 6.6a1.8 1.8 0 0 1 3.6-.3c0 1-.9 1.3-1.2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
   more: `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.3" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="6.2" cy="10" r="1.2" fill="currentColor"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="13.8" cy="10" r="1.2" fill="currentColor"/></svg>`,
   check: `<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  copy: `<svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3.5 10.5h-.5a1.5 1.5 0 0 1-1.5-1.5V3.5A1.5 1.5 0 0 1 3 2h5a1.5 1.5 0 0 1 1.5 1.5V4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>`,
   chevron: `<svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
@@ -70,7 +71,12 @@ const senders = ["MacBook Air", "Mac mini"];
           </span>
         </button>
       </div>
-      <div class="tm-addr"><span>Address · <code>100.101.12.7:47810</code></span><button type="button" class="tm-copy">Copy</button></div>
+      <div class="tm-addr">
+        <span>This Mac</span>
+        <button type="button" class="tm-copy" title="Click to copy">
+          <code>100.101.12.7:47810</code><span class="tm-icon tm-copy-ic" set:html={icons.copy} /><span class="tm-copied">Copied</span>
+        </button>
+      </div>
     </div>
 
     <!-- Footer: role switch on the left, ⋯ on the right -->
@@ -154,8 +160,8 @@ const senders = ["MacBook Air", "Mac mini"];
   }));
   panel.querySelector<HTMLButtonElement>(".tm-copy")?.addEventListener("click", (e) => {
     const b = e.currentTarget as HTMLButtonElement;
-    b.textContent = "Copied";
-    setTimeout(() => (b.textContent = "Copy"), 1500);
+    b.classList.add("done");
+    setTimeout(() => b.classList.remove("done"), 1500);
   });
   panel.querySelectorAll<HTMLElement>(".tm-menu li[role=menuitem]").forEach((li) => li.addEventListener("click", (e) => {
     e.stopPropagation();
