@@ -19,5 +19,6 @@ swift brand/make-assets.swift
 Needs macOS 14+ (to read SVG) and nothing else. Text is set in Inter (`fonts/Inter-Bold.ttf`, `Inter-Medium.ttf`; SIL OFL, see `fonts/Inter-LICENSE.txt`), never the system font.
 
 The DMG installer window isn't generated here: `macos/make-dmg.sh` draws its background for each
-release with `macos/dmg/background.swift` (same Inter fonts, gradient seeded by the version) and lays
-the window out with `dmgbuild` (`macos/dmg/settings.py`). See `macos/dmg/preview.png`.
+release with `macos/dmg/background.swift` (white, an arrow, and a "Telemic <version> by peakviber"
+footer in Inter) and lays the window out with `dmgbuild` (`macos/dmg/settings.py`). See
+`macos/dmg/preview.png`.
