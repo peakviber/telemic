@@ -71,13 +71,14 @@ mic → Opus 32 kbps → ChaCha20-Poly1305 ─UDP 47810─▶ jitter buffer → 
   "loss → after recovery" per sender.
 - **Latency**: ~40–60 ms of buffering plus the network. Dictation doesn't need less.
 
-Details, decisions and the App Store analysis: [docs/DESIGN.md](docs/DESIGN.md).
+Details, decisions and the App Store analysis: [macos/docs/DESIGN.md](macos/docs/DESIGN.md).
 
 ## Build
 
-Needs only the Xcode Command Line Tools (no Xcode project).
+Needs only the Xcode Command Line Tools (no Xcode project). Everything macOS lives in `macos/`.
 
 ```bash
+cd macos
 ./build-app.sh     # build/Telemic.app (universal), driver + Sparkle bundled, ad-hoc signed
 ./test.sh          # unit tests + end-to-end self-test (never touches the live driver)
 ./make-dmg.sh      # dist/Telemic-<version>.dmg
@@ -95,7 +96,7 @@ The release text becomes the notes in the update window; anything below a line `
 (hash-checked, not committed). Only Developer ID signed releases check for updates; self-built
 copies never replace themselves.
 
-Layout: `App/` (menu bar app, SwiftUI), `Driver/` (Core Audio AudioServerPlugIn, C),
+Layout (all under `macos/`): `App/` (menu bar app, SwiftUI), `Driver/` (Core Audio AudioServerPlugIn, C),
 `Tests/Unit/`, `Tools/telemic-feed` (push speech/tones into the driver, meter its input),
 `Tools/icon` (draws the app icon).
 
