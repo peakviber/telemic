@@ -400,10 +400,10 @@ struct PeerRow: View {
 
     private var selected: Bool { model.receiver.selected == peer.id && peer.online }
 
-    /// Selected: a light fill. A row you can click shows a lighter one on hover, like a menu item.
+    /// Selected: a light fill. A row you can click shows a lighter one on hover.
     private var rowFill: Double {
-        if selected { return 0.06 }
-        return peer.online && hovering.value ? 0.08 : 0
+        if selected { return 0.08 }
+        return peer.online && hovering.value ? 0.05 : 0
     }
 
     var body: some View {

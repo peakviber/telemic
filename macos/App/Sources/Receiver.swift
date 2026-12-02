@@ -4,7 +4,7 @@ import IOKit.pwr_mgt
 
 /// Host side: accepts senders, decrypts and decodes their audio, plays the
 /// selected one, and hands PCM to the Telemic driver over loopback.
-final class ReceiverEngine {
+final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     /// `denied` is only read from settings written before 0.8 (and dropped): since then
     /// "Deny" turns down the one request and nothing is remembered.
     enum Approval: String, Codable { case approved, denied }

@@ -5,7 +5,7 @@ import Foundation
 import Network
 
 /// Client side: captures a microphone, encrypts Opus frames, and sends them to one receiver.
-final class SenderEngine {
+final class SenderEngine: @unchecked Sendable {   // state lives on `q`
     enum Link: Equatable {
         case noTarget
         case connecting          // no answer yet
@@ -265,7 +265,8 @@ final class SenderEngine {
         salt = Crypto.randomSalt()     // new session
         key = nil
         receiverKey = nil
-        receiverName = nil
+        // Until it answers, call it by the name we already know (same as the app shows).
+        receiverName = e.flatMap { t in saved.first { $0.endpoint == t }?.name ?? discovered[t.description]?.name }
         receiverVersion = nil
         statuses = 0
         rttMs = nil

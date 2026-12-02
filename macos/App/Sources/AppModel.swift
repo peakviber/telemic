@@ -77,23 +77,37 @@ final class AppModel: ObservableObject {
         let oldReceiver = receiverEngine, oldSender = senderEngine
         receiverEngine = nil; senderEngine = nil
         if oldReceiver != nil || oldSender != nil {
-            DispatchQueue.global(qos: .userInitiated).async { oldReceiver?.stop(); oldSender?.stop() }
+            stopping.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                oldReceiver?.stop(); oldSender?.stop()
+                self.stopping.leave()
+            }
         }
         receiverSent = 0; senderSent = 0
         switch role {
         case .receive:
             refreshDriver()
             let e = ReceiverEngine()
-            e.onUpdate = { [weak self] s in self?.apply(s) }
-            e.onLive = { [weak self] l in if self?.live.receiver != l { self?.live.receiver = l } }
-            e.onPending = { [weak self] id, name, fp in self?.notifier.post(id: id, name: name, fingerprint: fp) }
-            e.start()
+            // Callbacks hop to the main queue; ignore any that arrive after this engine was replaced.
+            e.onUpdate = { [weak self, weak e] s in if let self, self.receiverEngine === e { self.apply(s) } }
+            e.onLive = { [weak self, weak e] l in
+                if let self, self.receiverEngine === e, self.live.receiver != l { self.live.receiver = l }
+            }
+            e.onPending = { [weak self, weak e] id, name, fp in
+                if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, fingerprint: fp) }
+            }
             receiverEngine = e
+            // After a quick receive → send → receive, the old receiver may still hold the port.
+            stopping.notify(queue: .main) { [weak self] in
+                if let self, self.receiverEngine === e { e.start() }
+            }
         case .send:
             inputs = AudioDevices.inputs()
             let e = SenderEngine()
-            e.onUpdate = { [weak self] s in self?.apply(s) }
-            e.onLive = { [weak self] l in if self?.live.sender != l { self?.live.sender = l } }
+            e.onUpdate = { [weak self, weak e] s in if let self, self.senderEngine === e { self.apply(s) } }
+            e.onLive = { [weak self, weak e] l in
+                if let self, self.senderEngine === e, self.live.sender != l { self.live.sender = l }
+            }
             e.start()
             senderEngine = e
             if sender.target == nil { e.discover() }
@@ -108,6 +122,7 @@ final class AppModel: ObservableObject {
     // works on its own queue and answers with a snapshot. Snapshots taken before the engine
     // saw the click would briefly undo it, so they're dropped (for at most a second).
 
+    private let stopping = DispatchGroup()     // engines still shutting down in the background
     private var receiverSent = 0, receiverSentAt = Date.distantPast
     private var senderSent = 0, senderSentAt = Date.distantPast
 
@@ -220,7 +235,10 @@ final class AppModel: ObservableObject {
         alert.window.initialFirstResponder = field
         if alert.runModal() == .alertFirstButtonReturn {
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            onReceiver({ Self.editPeer(&$0, peer.id) { $0.alias = name.isEmpty ? nil : name } }) { $0.rename(peer.id, to: name) }
+            onReceiver({ s in
+                Self.editPeer(&s, peer.id) { $0.alias = name.isEmpty ? nil : name }
+                s.peers.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }   // as the engine does
+            }) { $0.rename(peer.id, to: name) }
         }
     }
 
