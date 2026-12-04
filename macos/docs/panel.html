@@ -368,7 +368,9 @@ put('g-other',[
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
 <script>
 // The diagrams above stay readable as text if Mermaid can't load.
-if(window.mermaid){
+// Waits briefly in case a preview service loads Mermaid after this script.
+(function draw(tries=0){
+if(!window.mermaid){ if(tries<50) setTimeout(()=>draw(tries+1),200); return; }
 const items=[...document.querySelectorAll('pre.mermaid')].map(pre=>({pre,src:pre.textContent}));
 const dark=matchMedia('(prefers-color-scheme: dark)');
 let n=0;
@@ -387,7 +389,7 @@ const render=async()=>{
 };
 render();
 dark.addEventListener('change',render);
-}
+})();
 </script>
 </body>
 </html>
