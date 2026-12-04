@@ -1,0 +1,7 @@
+# Every crawler is welcome: search engines, AI search and answer engines, and AI training.
+# (No Content-Signal line: crawlers that don't know it flag it as an error, and "Allow: /"
+# for everyone already says yes.) Cloudflare adds its Content Signals preamble above this file.
+User-agent: *
+Allow: /
+
+Sitemap: https://telemic.app/sitemap.xml

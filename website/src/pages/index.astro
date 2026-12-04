@@ -1,25 +1,107 @@
 ---
 import Base from "../layouts/Base.astro";
+import {
+  url, repo, download, brew, title, description, summary, os, platforms, downloadLabel,
+  uses, steps, facts, faq,
+} from "../site";
 
-const repo = "https://github.com/peakviber/telemic";
-// Redirects to the newest release's Telemic.dmg; see public/_redirects.
-const download = "/download";
+const app = `${url}/#app`;
+const schema = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", "@id": `${url}/#website`, name: "Telemic", url: `${url}/` },
+    {
+      "@type": "SoftwareApplication",
+      "@id": app,
+      name: "Telemic",
+      description: summary,
+      url: `${url}/`,
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: platforms,
+      downloadUrl: new URL(download, url).href,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      isAccessibleForFree: true,
+      license: `${repo}/blob/main/LICENSE`,
+      sameAs: [repo],
+      publisher: { "@type": "Organization", name: "peakviber", url: "https://github.com/peakviber" },
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${url}/#faq`,
+      about: { "@id": app },
+      mainEntity: faq.map(({ q, a }) => ({
+        "@type": "Question",
+        name: q,
+        acceptedAnswer: { "@type": "Answer", text: a },
+      })),
+    },
+  ],
+};
 ---
 
-<Base
-  title="Telemic — Use one Mac's mic on another Mac"
-  description="Free, open-source menu bar app. Turn one Mac's microphone into a virtual mic on another Mac, over Tailscale or your local network."
->
+<Base {title} {description} {schema}>
   <section class="hero wrap">
-    <img class="hero-icon" src="/assets/favicon.svg" alt="Telemic icon" width="104" height="104" />
-    <h1>Your Mac's mic,<br />on another Mac.</h1>
-    <p class="lead">
-      A free menu bar app. One Mac's microphone becomes a virtual mic on another — over Tailscale or your local network.
-    </p>
+    <img class="hero-icon" src="/assets/favicon.svg" alt="Telemic icon" width="104" height="104" fetchpriority="high" />
+    <h1>Your mic,<br />on another computer.</h1>
+    <p class="lead">{summary}</p>
     <div class="cta">
-      <a class="button" href={download}>Download for Mac</a>
+      <a class="button" href={download}>{downloadLabel}</a>
       <a class="button secondary" href={repo}>View source</a>
     </div>
-    <p class="fine">Free &amp; open source · macOS 13+ · Apple silicon &amp; Intel</p>
+    <p class="fine">Free &amp; open source · {os}</p>
+  </section>
+
+  <section class="section wrap" aria-labelledby="uses">
+    <h2 id="uses">What it's for</h2>
+    <div class="cards">
+      {uses.map(({ title, text }) => (
+        <article class="card">
+          <h3>{title}</h3>
+          <p>{text}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="setup">
+    <h2 id="setup">Set up in three steps</h2>
+    <p>Install Telemic on both computers with <a href={download}>the download</a> or Homebrew:</p>
+    <pre class="command"><code>{brew}</code></pre>
+    <ol class="steps">
+      {steps.map((step) => <li>{step}</li>)}
+    </ol>
+  </section>
+
+  <section class="section wrap" aria-labelledby="details">
+    <h2 id="details">The details</h2>
+    <dl class="facts">
+      {facts.map(({ term, text }) => (
+        <div>
+          <dt>{term}</dt>
+          <dd>{text}</dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+
+  <section class="section wrap" aria-labelledby="faq">
+    <h2 id="faq">FAQ</h2>
+    <div class="faq">
+      {faq.map(({ q, a }) => (
+        <div>
+          <h3>{q}</h3>
+          <p>{a}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="section closing wrap">
+    <h2>Try Telemic</h2>
+    <p class="lead">Free and open source. Install it on both computers.</p>
+    <div class="cta">
+      <a class="button" href={download}>{downloadLabel}</a>
+      <a class="button secondary" href={repo}>View source</a>
+    </div>
   </section>
 </Base>
