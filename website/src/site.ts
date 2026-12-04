@@ -22,11 +22,11 @@ export const downloadLabel = "Download for macOS";
 export const uses = [
   {
     title: "Your mic, across your tailnet",
-    text: "Use your laptop's microphone on any computer in your tailnet, in the next room or in another city. Telemic finds your devices through Tailscale, and works on a plain local network too.",
+    text: "Use your laptop's microphone on any computer in your tailnet, in the next room or in another city, with latency low enough for calls. Telemic finds your devices through Tailscale, and works on a plain local network too.",
   },
   {
     title: "A mic for remote desktop",
-    text: "Remote desktop apps bring the remote computer's sound to you, but often not your voice back to it. Telemic gives the remote computer a microphone, so calls and dictation work there, with any remote desktop app and without echo.",
+    text: "Remote desktop apps bring the remote computer's sound to you, but often not your voice back to it. Telemic gives the remote computer its own microphone, so calls and dictation work there. No microphone forwarding needed, and no echo.",
   },
   {
     title: "A mic for computers without one",
@@ -56,11 +56,11 @@ export const faq = [
   },
   {
     q: "How do I use my microphone in a remote desktop session?",
-    a: "Run Telemic on both computers alongside your remote desktop app. Your voice goes to the remote computer, where it shows up as a microphone called Telemic; choose it in the call or dictation settings there. Telemic doesn't depend on the remote desktop app, so it works with any of them.",
+    a: "Run Telemic on both computers alongside your remote desktop app. Your voice goes to the remote computer, where it shows up as a microphone called Telemic; choose it in the call or dictation settings there. Telemic doesn't rely on the remote desktop app to forward your microphone, so it works with any of them, such as Screen Sharing, Jump Desktop or Parsec.",
   },
   {
     q: "Can I send my microphone over Tailscale?",
-    a: "Yes. Telemic finds the other computers in your tailnet by itself and sends the audio over Tailscale, so it works across cities as well as across a room. The receiver can be set to accept only devices in your tailnet.",
+    a: "Yes. Telemic finds the other computers in your tailnet by itself and streams your microphone over Tailscale with about 30–100 ms of latency, so it works across cities as well as across a room. The receiver can be set to accept only devices in your tailnet.",
   },
   {
     q: "Will there be an echo?",
@@ -69,6 +69,10 @@ export const faq = [
   {
     q: "How is Telemic different from SonoBus with BlackHole?",
     a: "That combination works, but you set up two apps and route the audio yourself, and SonoBus plays the sound into BlackHole on the remote computer, where a remote desktop app can pick it up and send it back as an echo. Telemic is one app with its own virtual microphone. It finds your computers for you and plays nothing.",
+  },
+  {
+    q: "How is Telemic different from Jump Desktop's microphone forwarding?",
+    a: "Jump Desktop forwards your microphone during its own remote sessions. Telemic works on its own: next to any remote desktop app, or with none at all, such as a Mac mini on your desk that has no microphone. It is also free and open source.",
   },
   {
     q: "How much latency is there?",
