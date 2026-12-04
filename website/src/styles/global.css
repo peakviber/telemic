@@ -92,6 +92,14 @@ h3 { font-size: 1.05rem; line-height: 1.35; margin: 0 0 6px; }
 .facts dt { font-weight: 600; }
 .facts dd { margin: 2px 0 0; }
 .faq { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px 40px; }
+.table-scroll { overflow-x: auto; }
+.compare { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.compare thead th { font-weight: 600; }
+.compare tbody th { font-weight: 600; width: 24%; }
+.compare td { color: var(--muted); }
+.compare td:nth-child(2) { color: var(--text); }
+.compare tr > :first-child { padding-left: 0; }
 .closing { text-align: center; }
 .closing .lead { margin-bottom: 24px; }
 
@@ -106,6 +114,8 @@ h3 { font-size: 1.05rem; line-height: 1.35; margin: 0 0 6px; }
   .hero { padding-top: 24px; }
   .section { padding: 44px 0; }
   .faq { grid-template-columns: 1fr; }
+  .compare { font-size: .88rem; }
+  .compare th, .compare td { padding: 10px 8px; }
   .cta .button { flex: 1 1 100%; text-align: center; }
 }
 

@@ -49,6 +49,22 @@ export const facts = [
   { term: "Price", text: "Free and open source (MIT license). Updates install automatically." },
 ];
 
+// The setup AI assistants most often suggest for this job, and the one Telemic replaced.
+// SonoBus facts are from its user guide (sonobus.net/sonobus_userguide.pdf).
+export const comparison = {
+  title: "Telemic vs. SonoBus + BlackHole",
+  intro:
+    "We built Telemic after using SonoBus with BlackHole for this. It worked, but it took a while to set up, needed reconnecting by hand, and in remote desktop sessions it sent our own voice back to us.",
+  rows: [
+    { label: "Install", telemic: "Telemic on both computers", other: "SonoBus on both, plus BlackHole on the receiving one" },
+    { label: "Set up", telemic: "Install the driver once, pick the receiver, click Allow", other: "Join the same group on both, send SonoBus's output to BlackHole, choose BlackHole as the mic" },
+    { label: "Finding the other computer", telemic: "Automatic, over Tailscale or a local network", other: "A group name on SonoBus's server, or an IP address and port" },
+    { label: "After sleep or a network change", telemic: "Reconnects by itself", other: "Rejoin the group yourself" },
+    { label: "Echo in remote desktop", telemic: "None: nothing is played on the receiving computer", other: "Your voice plays into BlackHole, where a remote desktop app can send it back" },
+    { label: "Encryption", telemic: "End-to-end, and only senders you allow", other: "None" },
+  ],
+};
+
 export const faq = [
   {
     q: "Can I use my MacBook's microphone on my Mac mini?",
@@ -68,7 +84,7 @@ export const faq = [
   },
   {
     q: "How is Telemic different from SonoBus with BlackHole?",
-    a: "That combination works, but you set up two apps and route the audio yourself, and SonoBus plays the sound into BlackHole on the remote computer, where a remote desktop app can pick it up and send it back as an echo. Telemic is one app with its own virtual microphone. It finds your computers for you and plays nothing.",
+    a: "That combination works, but you set up two apps, route the audio yourself and rejoin after a disconnect. SonoBus also plays the sound into BlackHole on the remote computer, where a remote desktop app can pick it up and send it back as an echo, and it doesn't encrypt audio. Telemic is one app with its own virtual microphone: it finds your computers, reconnects by itself, encrypts everything and plays nothing.",
   },
   {
     q: "How is Telemic different from Jump Desktop's microphone forwarding?",

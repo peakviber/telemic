@@ -1,6 +1,6 @@
 // /llms.txt (https://llmstxt.org): the page's facts as Markdown for AI tools.
 import type { APIRoute } from "astro";
-import { url, repo, download, brew, summary, uses, steps, facts, faq } from "../site";
+import { url, repo, download, brew, summary, uses, steps, facts, comparison, faq } from "../site";
 
 export const GET: APIRoute = () => {
   const text = [
@@ -19,6 +19,14 @@ export const GET: APIRoute = () => {
     "## Details",
     "",
     ...facts.map(({ term, text }) => `- **${term}:** ${text}`),
+    "",
+    `## ${comparison.title}`,
+    "",
+    comparison.intro,
+    "",
+    "| | Telemic | SonoBus + BlackHole |",
+    "|---|---|---|",
+    ...comparison.rows.map(({ label, telemic, other }) => `| ${label} | ${telemic} | ${other} |`),
     "",
     "## FAQ",
     "",
