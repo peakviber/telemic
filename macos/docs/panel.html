@@ -376,7 +376,7 @@ const render=async()=>{
   const d=dark.matches, c=d
     ?{bg:'#2a2a2e',box:'#3a3a3f',ink:'#ececf0',line:'#9a9aa3'}
     :{bg:'#f2f2f4',box:'#fff',ink:'#1b1b1f',line:'#6e6e76'};
-  mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:'base',state:{useMaxWidth:false},
+  mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:'base',htmlLabels:false,flowchart:{htmlLabels:false},state:{useMaxWidth:false},
     themeVariables:{darkMode:d,background:c.bg,mainBkg:c.box,primaryColor:c.box,primaryTextColor:c.ink,
       primaryBorderColor:c.line,nodeBorder:c.line,lineColor:c.line,textColor:c.ink,titleColor:c.ink,
       edgeLabelBackground:c.bg,clusterBkg:'rgba(127,127,127,.08)',clusterBorder:c.line,
