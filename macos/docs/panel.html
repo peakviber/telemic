@@ -365,13 +365,14 @@ put('g-other',[
 }
 </script>
 
-<script type="module">
-// The diagrams above stay readable as text if this can't load.
-import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+// The diagrams above stay readable as text if Mermaid can't load.
+if(window.mermaid){
 const items=[...document.querySelectorAll('pre.mermaid')].map(pre=>({pre,src:pre.textContent}));
 const dark=matchMedia('(prefers-color-scheme: dark)');
 let n=0;
-async function render(){
+const render=async()=>{
   const d=dark.matches, c=d
     ?{bg:'#2a2a2e',box:'#3a3a3f',ink:'#ececf0',line:'#9a9aa3'}
     :{bg:'#f2f2f4',box:'#fff',ink:'#1b1b1f',line:'#6e6e76'};
@@ -383,9 +384,10 @@ async function render(){
   for(const it of items){
     try{it.pre.innerHTML=(await mermaid.render('fsm'+n++,it.src)).svg}catch{it.pre.textContent=it.src}
   }
-}
+};
 render();
 dark.addEventListener('change',render);
+}
 </script>
 </body>
 </html>
