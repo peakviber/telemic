@@ -12,9 +12,13 @@ Astro static site, deployed to Cloudflare as an assets-only Worker with the `cf`
 
 Layout:
 
-- `src/layouts/Base.astro` — `<head>` (meta, OG, icons, font), nav, footer
-- `src/pages/index.astro` — the landing page
+- `src/site.ts` — everything the site says about Telemic (copy, FAQ, platforms); the page,
+  its JSON-LD and `llms.txt` all read from it
+- `src/layouts/Base.astro` — `<head>` (meta, canonical, OG, JSON-LD, icons, font), nav, footer
+- `src/pages/index.astro` — the landing page and its structured data
 - `src/pages/404.astro` — not-found page
+- `src/pages/sitemap.xml.ts`, `src/pages/llms.txt.ts` — generated at build time
+- `public/robots.txt` — allows every crawler, AI ones included
 - `src/styles/global.css` — all styles (light/dark via `prefers-color-scheme`)
 
 ## Deploy (Cloudflare Workers Builds)

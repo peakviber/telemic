@@ -1,0 +1,43 @@
+// /llms.txt (https://llmstxt.org): the page's facts as Markdown for AI tools.
+import type { APIRoute } from "astro";
+import { url, repo, download, brew, summary, uses, steps, facts, comparison, faq } from "../site";
+
+export const GET: APIRoute = () => {
+  const text = [
+    "# Telemic",
+    "",
+    `> ${summary}`,
+    "",
+    ...uses.map(({ title, text }) => `- **${title}:** ${text}`),
+    "",
+    "## Set up",
+    "",
+    `Install Telemic on both computers: \`${brew}\`, or download it from ${new URL(download, url)}.`,
+    "",
+    ...steps.map((step, i) => `${i + 1}. ${step}`),
+    "",
+    "## Details",
+    "",
+    ...facts.map(({ term, text }) => `- **${term}:** ${text}`),
+    "",
+    `## ${comparison.title}`,
+    "",
+    comparison.intro,
+    "",
+    "| | Telemic | SonoBus + BlackHole |",
+    "|---|---|---|",
+    ...comparison.rows.map(({ label, telemic, other }) => `| ${label} | ${telemic} | ${other} |`),
+    "",
+    "## FAQ",
+    "",
+    ...faq.flatMap(({ q, a }) => [`### ${q}`, "", a, ""]),
+    "## Links",
+    "",
+    `- [Website](${url}/)`,
+    `- [Download](${new URL(download, url)})`,
+    `- [Source code and releases](${repo})`,
+    `- [License (MIT)](${repo}/blob/main/LICENSE)`,
+    "",
+  ].join("\n");
+  return new Response(text);
+};
