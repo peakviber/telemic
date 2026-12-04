@@ -99,7 +99,7 @@ enum DriverManager {
     /// Asks for an administrator password, copies the plug-in, restarts Core Audio,
     /// waits for the device, and puts the user's default input back. Returns an error message.
     static func install() -> String? {
-        guard let src = bundledURL else { return "应用里没有找到驱动" }
+        guard let src = bundledURL else { return L("应用里没有找到驱动", "The driver is missing from the app") }
         let previousInput = AudioDevices.defaultInputUID()
         let cmd = "rm -rf \(q(installPath)) \(q(legacyPath)) && cp -R \(q(src.path)) \(q(installPath)) && chown -R root:wheel \(q(installPath)) && killall coreaudiod"
         if let err = runAsAdmin(cmd) { return err }
@@ -107,7 +107,7 @@ enum DriverManager {
             if AudioDevices.deviceID(uid: AudioDevices.telemicUID) != nil { break }
             usleep(250_000)
         }
-        guard AudioDevices.deviceID(uid: AudioDevices.telemicUID) != nil else { return "驱动已安装，但 Telemic 设备没有出现" }
+        guard AudioDevices.deviceID(uid: AudioDevices.telemicUID) != nil else { return L("驱动已安装，但 Telemic 设备没有出现", "The driver is installed, but the Telemic device didn't appear") }
         // Core Audio may make a newly added device the default input; undo that.
         if previousInput == AudioDevices.legacyUID {
             // RemoteMic was the default input; Telemic takes its place.
@@ -135,7 +135,7 @@ enum DriverManager {
         p.waitUntilExit()
         guard p.terminationStatus == 0 else {
             let msg = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            return msg.contains("-128") ? "已取消" : (msg.isEmpty ? "安装失败" : msg)
+            return msg.contains("-128") ? L("已取消", "Cancelled") : (msg.isEmpty ? L("安装失败", "Install failed") : msg)
         }
         return nil
     }
