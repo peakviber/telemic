@@ -51,7 +51,9 @@ async function start() {
     congestionControl: "low-latency",
   });
   await wt.ready;
-  const writer = wt.datagrams.writable.getWriter();
+  // Safari implements the newer createWritable(); Chrome/Firefox the older writable.
+  const dg = wt.datagrams;
+  const writer = (dg.createWritable ? dg.createWritable() : dg.writable).getWriter();
 
   status("Opening microphone…");
   const stream = await navigator.mediaDevices.getUserMedia({
