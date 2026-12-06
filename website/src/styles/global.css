@@ -94,6 +94,7 @@ h1 { font-size: clamp(2.3rem, 6.4vw, 4rem); line-height: 1.05; letter-spacing: -
 .button.secondary:hover { border-color: var(--muted); box-shadow: none; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 .button:focus-visible { border-radius: 999px; }
+.table-scroll:focus-visible { border-radius: var(--radius); }
 
 /* Sender → receiver picture under the hero */
 .flow { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 56px auto 0; max-width: 640px; }
