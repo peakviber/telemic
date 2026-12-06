@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Telemic · Send</title>
+<link rel="icon" href="https://telemic.app/favicon.ico">
+<style>
+  :root { color-scheme: light dark; --fg:#111; --muted:#666; --bg:#fafafa; --card:#fff; --line:#e4e4e4; --accent:#e5484d; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#eee; --muted:#999; --bg:#111; --card:#1b1b1b; --line:#2c2c2c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:440px; margin:0 auto; padding:32px 20px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 24px; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px; }
+  .target { font:13px ui-monospace, Menlo, monospace; word-break:break-all; color:var(--muted); }
+  button#go { width:100%; padding:16px; font-size:18px; font-weight:600; border:0; border-radius:12px; background:var(--accent); color:#fff; cursor:pointer; }
+  button#go.on { background:#333; }
+  button:disabled { opacity:.5; }
+  .meter { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin-top:14px; }
+  .meter i { display:block; height:100%; width:0; background:var(--accent); transition:width 60ms linear; }
+  #status { margin-top:12px; font-size:14px; min-height:1.4em; }
+  #status.err { color:var(--accent); }
+  dl { display:grid; grid-template-columns:1fr auto; gap:4px 12px; margin:0; font-size:14px; }
+  dt { color:var(--muted); } dd { margin:0; font-variant-numeric:tabular-nums; text-align:right; }
+  label { display:flex; justify-content:space-between; align-items:center; font-size:14px; padding:4px 0; }
+  textarea { width:100%; font:13px ui-monospace, Menlo, monospace; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  .hidden { display:none; }
+  a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Telemic · Send</h1>
+  <p class="sub">Use this device's microphone as the Telemic mic on your remote computer. Prototype.</p>
+
+  <div class="card" id="pair">
+    <div id="pairText">Run the Telemic web receiver on the remote computer, then scan its QR code or paste its link here.</div>
+    <textarea id="link" rows="3" placeholder="https://send.telemic.app/#a=…&t=…&h=…"></textarea>
+  </div>
+
+  <div class="card">
+    <div class="target" id="target">No receiver</div>
+    <div style="margin-top:14px"><button id="go" disabled>Start</button></div>
+    <div class="meter"><i id="level"></i></div>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <label>Frame size <select id="frame"><option value="20">20 ms</option><option value="10">10 ms</option></select></label>
+    <label>Noise suppression <input type="checkbox" id="ns"></label>
+    <label>Auto gain <input type="checkbox" id="agc"></label>
+  </div>
+
+  <div class="card">
+    <dl>
+      <dt>Round trip (ping)</dt><dd id="rtt">–</dd>
+      <dt>Sent packets</dt><dd id="sent">–</dd>
+      <dt>Received by Mac</dt><dd id="rpk">–</dd>
+      <dt>Recovered from redundancy</dt><dd id="rrec">–</dd>
+      <dt>Concealed (lost)</dt><dd id="rcon">–</dd>
+      <dt>Late (dropped)</dt><dd id="rlate">–</dd>
+      <dt>Arrival jitter</dt><dd id="rjit">–</dd>
+      <dt>Encoder</dt><dd id="enc">–</dd>
+    </dl>
+  </div>
+  <p class="sub"><a href="https://telemic.app">telemic.app</a> · audio goes straight to your computer, never through this site.</p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

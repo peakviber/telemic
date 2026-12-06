@@ -1,0 +1,12 @@
+{
+  "name": "telemic-web-send",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx serve public",
+    "deploy": "cf deploy ./public"
+  },
+  "devDependencies": {
+    "cf": "^1.0.0-rc.7"
+  }
+}

@@ -4,3 +4,6 @@ macos/build/
 macos/dist/
 macos/Vendor/
 .claude/worktrees/
+proto/webrecv/target/
+web-send/node_modules/
+web-send/.cloudflare/
