@@ -22,10 +22,13 @@ SAMPLE=0
 if DevToolsSecurity -status 2>/dev/null | grep -q "enabled"; then SAMPLE=1; fi
 echo "sample allowed: $SAMPLE"
 
-for variant in ${VARIANTS:-main noanim nolive}; do
+for variant in ${VARIANTS:-main labelfix labelfix-noanim nolive}; do
+  # Fresh settings each run: the sender pins the receiver's (throwaway) key per address.
+  defaults delete com.peakviber.telemic.perf 2>/dev/null || true
   extra=()
   [ "$variant" = nolive ] && extra+=(TELEMIC_PERF_NOLIVE=1)
-  [ "$variant" = noanim ] && extra+=(TELEMIC_PERF_NOANIM=1)
+  case "$variant" in *noanim*) extra+=(TELEMIC_PERF_NOANIM=1) ;; esac
+  case "$variant" in *labelfix*) extra+=(TELEMIC_PERF_LABELFIX=1) ;; esac
   env TELEMIC_PERF="$variant" ${extra[@]+"${extra[@]}"} "$BIN" &
   PID=$!
   top -l 13 -s 5 -pid "$PID" -pid "$WS" -stats pid,command,cpu > "/tmp/telemic-perf-$variant.top" 2>&1 &

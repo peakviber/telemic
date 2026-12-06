@@ -899,7 +899,7 @@ struct MenuBarLabel: View {
 
     var body: some View {
         let _ = Perf.hit("label")
-        Image(nsImage: MenuBarIcon.image(model.menuIcon(receiving: model.live.receiver.receiving)))
+        Image(nsImage: MenuBarIcon.image(model.menuIcon(receiving: Perf.labelFix ? model.live.receivingFlag : model.live.receiver.receiving)))
     }
 }
 

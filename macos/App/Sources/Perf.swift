@@ -15,6 +15,8 @@ enum Perf {
     static var on: Bool { label != nil }
     static let noLive = ProcessInfo.processInfo.environment["TELEMIC_PERF_NOLIVE"] == "1"
     static let noAnim = ProcessInfo.processInfo.environment["TELEMIC_PERF_NOANIM"] == "1"
+    /// The menu bar label reads its own Bool instead of the whole live.receiver struct.
+    static let labelFix = ProcessInfo.processInfo.environment["TELEMIC_PERF_LABELFIX"] == "1"
     static let port: UInt16 = 47_890
 
     nonisolated(unsafe) static var counts: [String: Int] = [:]
@@ -36,7 +38,7 @@ enum Perf {
         let path = "/tmp/telemic-perf-\(label).log"
         FileManager.default.createFile(atPath: path, contents: nil)
         out = FileHandle(forWritingAtPath: path)
-        write("# label=\(label) noLive=\(noLive) noAnim=\(noAnim) pid=\(getpid())")
+        write("# label=\(label) noLive=\(noLive) noAnim=\(noAnim) labelFix=\(labelFix) pid=\(getpid())")
         write("t\tphase\tvisible\tprocCPU%\tmainCPU%\totherCPU%\tliveSet\tlabelBody\tmeterBody\tlevelBarBody\tmenuViewBody\treceiverViewBody\tpeerRowBody")
 
         // The sender is a separate process, so its CPU isn't counted here.
@@ -84,6 +86,7 @@ enum Perf {
             for s in v.subviews { if let b = find(s) { return b } }
             return nil
         }
+        NSApp.activate()   // as AppModel.openPanel does
         for w in NSApp.windows where w.className.contains("NSStatusBarWindow") {
             if w.isVisible, let b = find(w.contentView) { b.performClick(nil); return }
         }

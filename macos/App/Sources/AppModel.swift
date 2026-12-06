@@ -14,6 +14,7 @@ enum Role: String { case send, receive }
 final class LiveStore {
     var receiver = ReceiverEngine.Live()
     var sender = SenderEngine.Live()
+    var receivingFlag = false   // perf harness: TELEMIC_PERF_LABELFIX
 }
 
 @MainActor @Observable
@@ -96,6 +97,7 @@ final class AppModel {
             e.onUpdate = { [weak self, weak e] s in if let self, self.receiverEngine === e { self.apply(s) } }
             e.onLive = { [weak self, weak e] l in
                 if Perf.noLive { return }
+                if let self, self.receiverEngine === e, self.live.receivingFlag != l.receiving { self.live.receivingFlag = l.receiving }
                 if let self, self.receiverEngine === e, self.live.receiver != l { Perf.hit("liveSet"); self.live.receiver = l }
             }
             e.onPending = { [weak self, weak e] id, name, fp in
