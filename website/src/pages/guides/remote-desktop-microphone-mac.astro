@@ -1,0 +1,88 @@
+---
+import Article from "../../layouts/Article.astro";
+import { brew, download, os, steps } from "../../site";
+---
+
+<Article
+  title="How to use your local microphone on a remote Mac"
+  description="Remote desktop to a Mac often leaves it without your voice. Three ways to forward your local microphone to a remote Mac, and how to set up the simplest one."
+  lead="You are controlling a Mac from another computer and want apps on that Mac to hear the microphone in front of you. Here is why that often doesn't work, and three ways to fix it."
+>
+  <h2 id="why">Why the remote Mac can't hear you</h2>
+  <p>
+    A remote desktop session carries the remote screen to you, and your keyboard and mouse to the remote Mac.
+    Your microphone is a separate matter. VNC, the protocol behind many Mac remote desktop tools, has no
+    channel for microphone audio at all, and many other apps don't forward it either.
+  </p>
+  <p>
+    So when you open Zoom, FaceTime or a dictation app on the remote Mac, it listens to that Mac's own
+    microphone. A Mac mini, Mac Studio or Mac Pro has none, and a MacBook in another room hears that room, not you.
+  </p>
+
+  <h2 id="options">Three ways to forward your microphone</h2>
+  <div class="table-scroll" role="region" aria-labelledby="options" tabindex="0">
+    <table class="compare plain">
+      <thead>
+        <tr><td></td><th scope="col">What you install</th><th scope="col">Good when</th><th scope="col">Watch out for</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Your remote desktop app's own microphone forwarding</th>
+          <td>Nothing extra, if your app has it (Jump Desktop does, for example)</td>
+          <td>You always use that one app</td>
+          <td>Works only inside that app's sessions. Many apps don't have it.</td>
+        </tr>
+        <tr>
+          <th scope="row"><a href="/compare/sonobus-blackhole/">SonoBus + BlackHole</a></th>
+          <td>SonoBus on both computers, BlackHole on the remote Mac</td>
+          <td>You need stereo or music quality, or the sending computer isn't a Mac</td>
+          <td>Manual routing and reconnecting, no encryption, and possible echo in remote desktop</td>
+        </tr>
+        <tr>
+          <th scope="row"><a href="/">Telemic</a></th>
+          <td>One app on both Macs</td>
+          <td>You want a microphone for calls and dictation that works with any remote desktop app, or without one</td>
+          <td>Both computers must be Macs ({os}). Voice quality, mono.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="telemic">Set up Telemic</h2>
+  <p>
+    Telemic is separate from your remote desktop app. It sends your microphone straight to the remote Mac,
+    where a virtual microphone called Telemic appears. You need no BlackHole and no audio routing.
+  </p>
+  <p>Install it on both Macs with <a href={download}>the download</a> or Homebrew:</p>
+  <pre><code>{brew}</code></pre>
+  <ol>
+    {steps.map(({ title, text }) => <li><strong>{title}.</strong> {text}</li>)}
+  </ol>
+  <p>
+    If the remote Mac has no screen of its own, do its steps through your remote desktop session.
+    You click Allow only once per sender; after that it connects by itself.
+  </p>
+
+  <h2 id="choose">Choose the Telemic microphone</h2>
+  <ul>
+    <li><strong>For every app:</strong> on the remote Mac, open System Settings, then Sound, then Input, and choose Telemic.</li>
+    <li><strong>For one app:</strong> pick Telemic in that app's microphone setting, for example in Zoom, Google Meet, Microsoft Teams or Discord.</li>
+    <li><strong>For dictation:</strong> choose Telemic as the microphone in your dictation tool, or as the system input.</li>
+  </ul>
+
+  <h2 id="network">Which network to use</h2>
+  <ul>
+    <li><strong>Same Wi-Fi or Ethernet:</strong> nothing to set up. The sender finds the receiver by itself.</li>
+    <li><strong>Different networks:</strong> put both Macs on <a href="https://tailscale.com">Tailscale</a>. Telemic finds the Macs in your tailnet, and the receiver can be set to accept only tailnet devices.</li>
+    <li><strong>Not found?</strong> Type the receiver's address into the sender. The receiver shows it, ready to copy.</li>
+  </ul>
+
+  <h2 id="trouble">If it doesn't work</h2>
+  <ul>
+    <li><strong>No Telemic microphone on the remote Mac:</strong> open Telemic there and click Install driver. It asks for an administrator password.</li>
+    <li><strong>The sender says it is waiting:</strong> click Allow in Telemic on the remote Mac.</li>
+    <li><strong>The app hears nothing:</strong> check that the app uses the Telemic microphone, and that the mic is turned on in the sender.</li>
+    <li><strong>You hear yourself:</strong> turn off microphone or "remote call" features in your remote desktop app, so only Telemic carries your voice.</li>
+  </ul>
+  <p>For the technical details, see <a href="/how-it-works/">how Telemic works</a>.</p>
+</Article>
