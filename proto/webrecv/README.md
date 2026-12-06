@@ -5,6 +5,7 @@ decodes Opus and feeds the Telemic virtual microphone driver
 (`127.0.0.1:47811`), so it shows up as the **Telemic** mic on this Mac.
 
 ```sh
+brew install cmake               # needed to build libopus
 cargo run --release              # prints a QR code and links
 cargo run --release -- --wav out.wav --no-driver   # record to a file instead
 ```
