@@ -11,6 +11,7 @@
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use std::net::{IpAddr, UdpSocket};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wtransport::{Endpoint, Identity, ServerConfig};
@@ -18,6 +19,9 @@ use wtransport::{Endpoint, Identity, ServerConfig};
 const DRIVER_ADDR: &str = "127.0.0.1:47811";
 const MAX_FRAME: usize = 5760; // 120 ms at 48 kHz
 const RESYNC_GAP: u32 = 50;
+
+/// Id of the newest sender; older sessions close so streams never interleave.
+static ACTIVE: AtomicU64 = AtomicU64::new(0);
 
 // Datagram types (first byte).
 const T_AUDIO: u8 = 1; // n(1) seq(u32 BE, newest) then n × [len(u16 BE) opus], newest first
@@ -217,13 +221,19 @@ async fn handle(incoming: wtransport::endpoint::IncomingSession, token: Arc<Stri
         return Ok(());
     }
     let conn = request.accept().await?;
-    eprintln!("connected: {who} (origin {})", "page");
+    let id = ACTIVE.fetch_add(1, Ordering::SeqCst) + 1;
+    eprintln!("connected: {who}");
     let mut session = Session::new()?;
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     loop {
         tokio::select! {
             dgram = conn.receive_datagram() => {
                 let dgram = match dgram { Ok(d) => d, Err(e) => { eprintln!("disconnected: {who} ({e})"); return Ok(()); } };
+                if ACTIVE.load(Ordering::SeqCst) != id {
+                    eprintln!("replaced by a newer sender: {who}");
+                    conn.close(1u32.into(), b"replaced by another sender");
+                    return Ok(());
+                }
                 let d = dgram.payload();
                 match d.first() {
                     Some(&T_AUDIO) => if let Err(e) = session.on_audio(&d, &sink) { eprintln!("bad packet: {e}"); },
