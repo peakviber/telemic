@@ -46,10 +46,11 @@ enum SelfTest {
         let receiver = ReceiverEngine(port: port, autoApprove: true)
         var last = ReceiverEngine.Snapshot()
         var lastLive = ReceiverEngine.Live()
+        var loudest: Float = 0      // the meters read 0 again once the stream stops
         var snapshotChanges = 0
         var hearing = false, hearingChanges = 0
         receiver.onUpdate = { if $0 != last { snapshotChanges += 1 }; last = $0 }
-        receiver.onLive = { lastLive = $0 }
+        receiver.onLive = { lastLive = $0; loudest = max(loudest, $0.levels.values.max() ?? 0) }
         receiver.onHearing = { hearing = $0; hearingChanges += 1 }
         receiver.start()
 
@@ -102,7 +103,7 @@ enum SelfTest {
         say("ok   receiver decrypted and decoded audio")
         // Meters change constantly while audio flows; the structural snapshot (what menus
         // observe) must not, or open submenus get rebuilt and close.
-        guard (lastLive.levels[peer!.id] ?? 0) > 0 else { say("FAIL no live levels"); return 1 }
+        guard loudest > 0 else { say("FAIL no live levels"); return 1 }
         guard snapshotChanges <= 1 else { say("FAIL snapshot changed \(snapshotChanges)× while streaming"); return 1 }
         say("ok   structural snapshot stayed stable while streaming (\(snapshotChanges) change)")
         // The menu bar icon follows `hearing`; it must flip once when audio starts, not every tick.
