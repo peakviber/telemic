@@ -6,8 +6,9 @@ struct TelemicApp: App {
 
     init() {
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
+        if CommandLine.arguments.contains("--perf-sender") { exit(Perf.runSender()) }
         if SingleInstance.handOffToRunningCopy() { exit(0) }
-        LegacyMigration.run()
+        if !Perf.on { LegacyMigration.run() }
         _model = State(initialValue: AppModel())
     }
 

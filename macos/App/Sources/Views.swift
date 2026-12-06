@@ -10,6 +10,7 @@ struct MenuView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let _ = Perf.hit("menuView")
         VStack(alignment: .leading, spacing: 12) {
             HeaderBar()
             switch model.role {
@@ -346,6 +347,7 @@ struct ReceiverView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let _ = Perf.hit("receiverView")
         VStack(alignment: .leading, spacing: 10) {
             if !model.driverReady {
                 DriverCard()
@@ -516,6 +518,7 @@ struct PeerRow: View {
     }
 
     var body: some View {
+        let _ = Perf.hit("peerRow")
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark")
@@ -871,6 +874,7 @@ struct PeerMeter: View {
     let active: Bool
 
     var body: some View {
+        let _ = Perf.hit("meter")
         LevelBar(level: model.live.receiver.levels[id] ?? 0, active: active)
         if let left = model.live.receiver.loss[id]?.residual, left > 0.02 {
             Text(L(String(format: "声音断续：补偿后仍丢失 %.0f%%", left * 100),
@@ -894,6 +898,7 @@ struct MenuBarLabel: View {
     let model: AppModel
 
     var body: some View {
+        let _ = Perf.hit("label")
         Image(nsImage: MenuBarIcon.image(model.menuIcon(receiving: model.live.receiver.receiving)))
     }
 }
@@ -932,6 +937,7 @@ struct LevelBar: View {
     var active = true
 
     var body: some View {
+        let _ = Perf.hit("levelBar")
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.08))
@@ -940,7 +946,7 @@ struct LevelBar: View {
             }
         }
         .frame(height: 4)
-        .animation(.linear(duration: 0.1), value: level)
+        .animation(Perf.noAnim ? nil : .linear(duration: 0.1), value: level)
     }
 }
 

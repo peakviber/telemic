@@ -41,7 +41,7 @@ final class AppModel {
     private let notifier = PendingNotifier()
 
     init() {
-        role = UserDefaults.standard.string(forKey: "role").flatMap(Role.init(rawValue:))
+        role = Perf.on ? .receive : UserDefaults.standard.string(forKey: "role").flatMap(Role.init(rawValue:))
         refreshDefaultInput()
         // Keyboard shortcuts were removed in 0.8 (the receiver end captures the keyboard anyway).
         ["shortcut.1", "shortcut.2"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
@@ -59,7 +59,7 @@ final class AppModel {
         }
         Log.info("Telemic \(Self.version) started, role \(role?.rawValue ?? "none")")
         activate()
-        Updates.shared.start()
+        if Perf.on { Perf.start(self) } else { Updates.shared.start() }
     }
 
     static var version: String { AppVersion.current }
@@ -91,11 +91,12 @@ final class AppModel {
         switch role {
         case .receive:
             refreshDriver()
-            let e = ReceiverEngine()
+            let e = Perf.on ? ReceiverEngine(port: Perf.port, autoApprove: true) : ReceiverEngine()
             // Callbacks hop to the main queue; ignore any that arrive after this engine was replaced.
             e.onUpdate = { [weak self, weak e] s in if let self, self.receiverEngine === e { self.apply(s) } }
             e.onLive = { [weak self, weak e] l in
-                if let self, self.receiverEngine === e, self.live.receiver != l { self.live.receiver = l }
+                if Perf.noLive { return }
+                if let self, self.receiverEngine === e, self.live.receiver != l { Perf.hit("liveSet"); self.live.receiver = l }
             }
             e.onPending = { [weak self, weak e] id, name, fp in
                 if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, fingerprint: fp) }
@@ -270,7 +271,7 @@ final class AppModel {
         }
     }
 
-    func refreshDriver() { driver = DriverManager.status() }
+    func refreshDriver() { driver = Perf.on ? .ready(version: "perf") : DriverManager.status() }
     func installDriver() { runDriverTask(DriverManager.install) }
     func uninstallDriver() { runDriverTask(DriverManager.uninstall) }
 

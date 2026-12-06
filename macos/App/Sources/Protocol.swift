@@ -279,7 +279,8 @@ enum Identity {
     static let privateKey: Curve25519.KeyAgreement.PrivateKey = {
         // Only the app is this Mac's identity. The unit tests (a bare binary, no bundle) and the
         // self-test (also run in CI) use a throwaway key: no Keychain, no key file.
-        if Bundle.main.bundleIdentifier == nil || CommandLine.arguments.contains("--selftest") {
+        if Bundle.main.bundleIdentifier == nil || CommandLine.arguments.contains("--selftest") || Perf.on
+            || CommandLine.arguments.contains("--perf-sender") {
             return Curve25519.KeyAgreement.PrivateKey()
         }
         let url = directory.appendingPathComponent("identity.key")

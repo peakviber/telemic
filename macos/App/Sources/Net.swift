@@ -66,7 +66,8 @@ final class UDPSocket {
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = port.bigEndian
-        addr.sin_addr.s_addr = INADDR_ANY
+        // Perf harness: loopback only, so no firewall prompt for the unsigned perf copy.
+        addr.sin_addr.s_addr = Perf.on ? inet_addr("127.0.0.1") : INADDR_ANY
         let r = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
