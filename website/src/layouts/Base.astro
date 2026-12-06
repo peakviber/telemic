@@ -1,7 +1,7 @@
 ---
 import { Font } from "astro:assets";
 import "../styles/global.css";
-import { repo } from "../site";
+import { repo, pages } from "../site";
 
 interface Props {
   title: string;
@@ -9,9 +9,10 @@ interface Props {
   noindex?: boolean;
   /** schema.org structured data, written into the page as JSON-LD. */
   schema?: object;
+  ogType?: "website" | "article";
 }
 
-const { title, description, noindex = false, schema } = Astro.props;
+const { title, description, noindex = false, schema, ogType = "website" } = Astro.props;
 // Absolute once `site` is set in astro.config.mjs; crawlers need absolute URLs.
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogImage = new URL("/assets/og-image.png", Astro.site).href;
@@ -31,7 +32,7 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
     <meta name="theme-color" content="#f7f9fc" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0c0f14" media="(prefers-color-scheme: dark)" />
 
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="Telemic" />
     <meta property="og:locale" content="en_US" />
     {!noindex && <meta property="og:url" content={canonical} />}
@@ -63,6 +64,7 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
         <nav class="nav-links">
           <a href="/#setup">Set up</a>
           <a href="/#faq">FAQ</a>
+          <a href="/how-it-works/">How it works</a>
           <a href={repo}>GitHub</a>
         </nav>
       </div>
@@ -75,6 +77,7 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
     <footer class="footer wrap">
       <span>© {new Date().getFullYear()} Telemic</span>
       <nav>
+        {pages.map(({ path, title }) => <a href={path}>{title}</a>)}
         <a href={repo}>GitHub</a>
         <a href={`${repo}/releases`}>Releases</a>
         <a href={`${repo}/blob/main/LICENSE`}>License</a>

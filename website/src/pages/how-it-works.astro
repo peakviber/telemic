@@ -1,0 +1,112 @@
+---
+import Article from "../layouts/Article.astro";
+import { repo, os } from "../site";
+
+const src = (file: string) => `${repo}/blob/main/macos/${file}`;
+---
+
+<Article
+  title="How Telemic works"
+  description="Technical reference for Telemic: audio capture and Opus encoding, the UDP protocol, encryption and authentication, device discovery, the virtual microphone driver, reconnection and known limits."
+  lead="A technical reference for what Telemic does today. Every section links to the source file it describes, so you can check it."
+>
+  <h2 id="overview">Overview</h2>
+  <p>
+    Telemic is one macOS menu bar app with two roles. The <strong>sender</strong> captures a microphone,
+    encodes it and sends it over the network. The <strong>receiver</strong> decodes it and hands it to a
+    virtual microphone driver, which apps on that Mac see as an input device called Telemic.
+  </p>
+  <pre class="diagram" role="img" aria-label="The sender captures the microphone, encodes it with Opus, encrypts it and sends it over UDP. The receiver decrypts, reorders and decodes it, then passes PCM audio over the loopback interface to the Telemic driver, which apps use as a microphone."><code>Sender Mac                              Receiver Mac
+microphone                              apps (Zoom, dictation, ...)
+  → 48 kHz mono                           ↑ microphone "Telemic"
+  → Opus, 20 ms frames                  Telemic driver (Core Audio HAL plug-in)
+  → ChaCha20-Poly1305     UDP             ↑ PCM over 127.0.0.1
+  → ─────────────────────────────────→  Telemic app: decrypt, reorder, decode</code></pre>
+
+  <h2 id="audio">Audio capture and encoding</h2>
+  <ul>
+    <li>Capture uses <code>AVAudioEngine</code> on the input device you choose, converted to 48 kHz, mono, 32-bit float.</li>
+    <li>Audio is encoded with Opus through Apple's <code>AVAudioConverter</code>, in 20 ms frames at 32 kbit/s.</li>
+    <li>When the mic is switched off in the sender, capture stops completely.</li>
+  </ul>
+  <p class="note">Source: <a href={src("App/Sources/Sender.swift")}>Sender.swift</a>, <a href={src("App/Sources/Opus.swift")}>Opus.swift</a></p>
+
+  <h2 id="transport">Network transport</h2>
+  <ul>
+    <li>Everything travels over UDP (IPv4) to the receiver's port, 47810 by default. If that port is taken, the receiver uses the first free one of 47812–47819.</li>
+    <li>Each audio packet carries the newest frame plus the two before it, so the receiver can rebuild short losses exactly.</li>
+    <li>The receiver reorders frames by sequence number. A frame still missing after three newer packets is filled in by Opus packet loss concealment.</li>
+    <li>The sender measures round-trip time with a ping every second.</li>
+  </ul>
+  <p class="note">Source: <a href={src("App/Sources/Protocol.swift")}>Protocol.swift</a>, <a href={src("App/Sources/Playout.swift")}>Playout.swift</a>, <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a></p>
+
+  <h2 id="buffering">Buffering and clock drift</h2>
+  <ul>
+    <li>The receiver starts playing once 40 ms of audio is buffered.</li>
+    <li>Two sound cards never run at exactly the same rate. When the buffer drifts below 30 ms or above 100 ms, playback runs 0.1% slower or faster until it is back at 50 ms.</li>
+    <li>If more than 200 ms piles up, the receiver skips ahead to the newest audio.</li>
+  </ul>
+  <p class="note">Source: <a href={src("App/Sources/Playout.swift")}>Playout.swift</a></p>
+
+  <h2 id="security">Encryption and authentication</h2>
+  <ul>
+    <li>Each Mac has a long-lived X25519 key, stored in the Keychain.</li>
+    <li>For each session the sender picks a random salt. The audio key is HKDF-SHA256 over the X25519 shared secret and that salt.</li>
+    <li>Audio is encrypted with ChaCha20-Poly1305, with the packet sequence number as the nonce. This is the same on a local network and on Tailscale.</li>
+    <li>A receiver accepts audio only from public keys its user has allowed. A new sender shows up with its name and key fingerprint, and waits for Allow or Deny.</li>
+    <li>The sender remembers the receiver's key on first contact and warns if it later changes. Both sides show fingerprints you can compare.</li>
+    <li>A receiver can be set to accept only devices on the tailnet.</li>
+  </ul>
+  <p class="note">Source: <a href={src("App/Sources/Protocol.swift")}>Protocol.swift</a>, <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a></p>
+
+  <h2 id="discovery">Finding the receiver</h2>
+  <ul>
+    <li><strong>Tailscale:</strong> the sender asks the local Tailscale client for the tailnet's online Macs and sends each a discovery packet.</li>
+    <li><strong>Local network:</strong> the sender also sends a UDP broadcast.</li>
+    <li><strong>By hand:</strong> you can type the receiver's address or host name.</li>
+    <li>Tailscale is optional. Telemic doesn't need a Tailscale account or key of its own.</li>
+  </ul>
+  <p class="note">Source: <a href={src("App/Sources/Tailnet.swift")}>Tailnet.swift</a>, <a href={src("App/Sources/Sender.swift")}>Sender.swift</a></p>
+
+  <h2 id="driver">The virtual microphone driver</h2>
+  <ul>
+    <li>The driver is a Core Audio HAL plug-in (AudioServerPlugIn), installed at <code>/Library/Audio/Plug-Ins/HAL/Telemic.driver</code>. Installing it needs an administrator password and restarts the Mac's audio service, not the Mac.</li>
+    <li>It is an input-only device: 48 kHz, mono, 32-bit float. It has no output, so it cannot be used as a speaker.</li>
+    <li>The Telemic app passes decoded audio to the driver over the loopback interface. Decoding and networking stay in the app, outside the system's audio service.</li>
+    <li>Nothing is ever played on the receiving Mac. That is why screen and sound capture tools, remote desktop apps included, can't pick your voice up and send it back as an echo.</li>
+    <li>You don't need BlackHole, Loopback or any other virtual audio device.</li>
+  </ul>
+  <p class="note">Source: <a href={src("Driver/TelemicDriver.c")}>TelemicDriver.c</a>, <a href={src("App/Sources/Driver.swift")}>Driver.swift</a></p>
+
+  <h2 id="reconnect">Reconnecting, sleep and startup</h2>
+  <ul>
+    <li>The sender greets the receiver every second. If it hears nothing for 3 seconds it shows "connecting" and keeps trying, looking the receiver's name up again every 5 seconds.</li>
+    <li>It reconnects at once when the network changes or the Mac wakes from sleep, and restarts audio capture if it stopped.</li>
+    <li>While it is receiving audio, the receiver keeps its Mac from going to sleep when idle.</li>
+    <li>Telemic can open at login, and released builds update themselves with Sparkle.</li>
+  </ul>
+  <p class="note">Source: <a href={src("App/Sources/Sender.swift")}>Sender.swift</a>, <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a>, <a href={src("App/Sources/Updates.swift")}>Updates.swift</a></p>
+
+  <h2 id="senders">More than one sender</h2>
+  <p>
+    A receiver can allow several senders and listens to one of them at a time; the others stay on standby
+    until you pick them. A sender talks to one receiver at a time.
+  </p>
+  <p class="note">Source: <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a></p>
+
+  <h2 id="limits">Known limits</h2>
+  <ul>
+    <li>Both computers must be Macs running {os}. There is no Windows, Linux, iOS or Android version.</li>
+    <li>Audio is mono and tuned for speech, not for music.</li>
+    <li>It carries a microphone only, not the remote Mac's sound back to you.</li>
+    <li>The network path is IPv4 over UDP; the sender must be able to reach the receiver's port directly, on a local network or through Tailscale.</li>
+    <li>Telemic is not in the Mac App Store, because App Store apps can't install an audio driver. It is signed with a Developer ID and notarized by Apple.</li>
+  </ul>
+
+  <h2 id="more">Related</h2>
+  <ul>
+    <li><a href="/guides/remote-desktop-microphone-mac/">How to use your local microphone on a remote Mac</a></li>
+    <li><a href="/compare/sonobus-blackhole/">Telemic vs. SonoBus + BlackHole</a></li>
+    <li><a href={repo}>Source code on GitHub</a></li>
+  </ul>
+</Article>

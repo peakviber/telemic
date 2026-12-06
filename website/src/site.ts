@@ -8,11 +8,11 @@ export const repo = "https://github.com/peakviber/telemic";
 export const download = "/download";
 export const brew = "brew install --cask peakviber/tap/telemic";
 
-export const title = "Telemic: Use your microphone on another computer";
+export const title = "Telemic: Use your local microphone on a remote Mac";
 export const description =
-  "Free, open-source virtual microphone over Tailscale or your local network. Use your laptop's mic in remote desktop sessions and on computers without one, like a Mac mini.";
+  "Free, open-source microphone forwarding for macOS. Use your local mic on a remote Mac, in remote desktop sessions or on a Mac mini, over Tailscale or your local network. No BlackHole needed.";
 export const summary =
-  "Telemic sends your microphone to another computer over Tailscale or your local network, where it shows up as a virtual microphone any app can use.";
+  "Telemic is a free, open-source macOS app that forwards your local microphone to another Mac over Tailscale or your local network. The remote Mac gets a virtual microphone any app can use, with no BlackHole or audio routing to set up.";
 
 // Platform facts live here only, so adding a platform means editing this block.
 export const os = "macOS 26 or later";
@@ -23,29 +23,29 @@ export const uses = [
   {
     icon: "network",
     title: "Your mic, across your tailnet",
-    text: "Use your laptop's microphone on any computer in your tailnet, in the next room or another city. It works on a plain local network too.",
+    text: "Use your laptop's microphone on any Mac in your tailnet, in the next room or another city. It works on a plain local network too.",
   },
   {
     icon: "screen",
     title: "A mic for remote desktop",
-    text: "Remote desktop apps often don't carry your voice to the remote computer. Telemic gives it its own microphone, with no echo.",
+    text: "Remote desktop apps often don't carry your voice to the remote Mac. Telemic gives it its own microphone, with no echo.",
   },
   {
     icon: "mic",
-    title: "A mic for computers without one",
+    title: "A mic for a Mac without one",
     text: "A Mac mini, Mac Studio or Mac Pro has no built-in microphone. Lend it your laptop's.",
   },
 ];
 
 export const steps = [
-  { title: "Receive", text: "On the computer that needs a mic, choose Receive, then Install driver. A microphone called Telemic appears." },
+  { title: "Receive", text: "On the Mac that needs a mic, choose Receive, then Install driver. A microphone called Telemic appears." },
   { title: "Send", text: "On the computer with the mic, choose Send, pick the receiver and turn the mic on." },
   { title: "Allow", text: "On the receiver, click Allow. Then choose Telemic as the microphone in any app." },
 ];
 
 export const facts = [
   { term: "Works with", text: "Zoom, Google Meet, Microsoft Teams, FaceTime, Discord, dictation: any app that uses a microphone." },
-  { term: "Network", text: "Tailscale or a local network. Devices are found automatically." },
+  { term: "Network", text: "Tailscale or a local network; Tailscale is optional. Devices are found automatically." },
   { term: "Latency", text: "About 30–100 ms. Lost packets are recovered, so speech stays clear." },
   { term: "Privacy", text: "End-to-end encrypted. You allow each sender first." },
   { term: "Runs on", text: `${platforms}, on both computers.` },
@@ -78,6 +78,18 @@ export const faq = [
     a: "Run Telemic on both computers next to your remote desktop app, then choose the Telemic microphone on the remote computer. It works with any remote desktop app, such as Screen Sharing, Jump Desktop or Parsec.",
   },
   {
+    q: "Does Telemic work with Apple Screen Sharing, VNC or Chrome Remote Desktop?",
+    a: "Yes. Telemic runs on its own, next to whatever shows you the remote screen, and does not use the remote desktop app's audio. You can also use it with no remote desktop app at all.",
+  },
+  {
+    q: "Do I need BlackHole, Loopback or another virtual audio device?",
+    a: "No. Telemic installs its own virtual microphone on the receiving Mac. There is nothing to route: apps on that Mac simply see a microphone called Telemic.",
+  },
+  {
+    q: "Do I need Tailscale?",
+    a: "No. On the same Wi-Fi or Ethernet network Telemic works without it. Tailscale is only needed to reach a Mac on another network.",
+  },
+  {
     q: "Can I send my microphone over Tailscale?",
     a: "Yes. Telemic finds the computers in your tailnet and streams your microphone over Tailscale with about 30–100 ms of latency. The receiver can accept only devices in your tailnet.",
   },
@@ -108,5 +120,24 @@ export const faq = [
   {
     q: "Why isn't Telemic in the App Store?",
     a: "Telemic installs a small audio driver for its virtual microphone, which App Store apps can't do. It is signed with a Developer ID and notarized by Apple.",
+  },
+];
+
+// Other pages, linked from the landing page, the footer and /llms.txt.
+export const pages = [
+  {
+    path: "/guides/remote-desktop-microphone-mac/",
+    title: "How to use your local microphone on a remote Mac",
+    text: "Why remote desktop often leaves the remote Mac without your voice, and three ways to fix it.",
+  },
+  {
+    path: "/compare/sonobus-blackhole/",
+    title: "Telemic vs. SonoBus + BlackHole",
+    text: "Both setups step by step, and which one fits which job.",
+  },
+  {
+    path: "/how-it-works/",
+    title: "How Telemic works",
+    text: "Audio format, network protocol, encryption, discovery and the virtual microphone driver, with links to the source.",
   },
 ];
