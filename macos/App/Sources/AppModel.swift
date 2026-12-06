@@ -7,9 +7,9 @@ import SwiftUI
 enum Role: String { case send, receive }
 
 /// Meters and stats that change ~10× a second, kept apart from the rest of the state so
-/// it's clear what changes constantly. Observation tracks each property, so only the views
-/// that read these (the level bars, the menu bar icon) redraw on every tick; menus, whose
-/// open submenus close when SwiftUI rebuilds them, don't.
+/// it's clear what changes constantly. Observation tracks whole properties (a struct counts
+/// as one), so only views that read these redraw on every tick: the level bars and nothing
+/// else. Anything that changes rarely (like `AppModel.hearingAudio`) must not live in here.
 @MainActor @Observable
 final class LiveStore {
     var receiver = ReceiverEngine.Live()
@@ -34,6 +34,9 @@ final class AppModel {
     var telemicIsDefault = false
     var manualAddress = ""
     var manualError = false
+    /// Audio is arriving from the sender being listened to. The menu bar icon follows it, so it
+    /// is its own property, set only when it flips, apart from the meters in `live`.
+    private(set) var hearingAudio = false
 
     let live = LiveStore()
     @ObservationIgnored private var receiverEngine: ReceiverEngine?
@@ -88,6 +91,7 @@ final class AppModel {
             }
         }
         receiverSent = 0; senderSent = 0
+        hearingAudio = false
         switch role {
         case .receive:
             refreshDriver()
@@ -96,6 +100,9 @@ final class AppModel {
             e.onUpdate = { [weak self, weak e] s in if let self, self.receiverEngine === e { self.apply(s) } }
             e.onLive = { [weak self, weak e] l in
                 if let self, self.receiverEngine === e, self.live.receiver != l { self.live.receiver = l }
+            }
+            e.onHearing = { [weak self, weak e] on in
+                if let self, self.receiverEngine === e { self.hearingAudio = on }
             }
             e.onPending = { [weak self, weak e] id, name, fp in
                 if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, fingerprint: fp) }
@@ -542,8 +549,8 @@ final class AppModel {
     }
 
     /// Menu bar icon: a resource name in `MenuBar/` (drawn by brand/make-assets.swift).
-    /// `receiving` comes from the live store (only the label observes it).
-    func menuIcon(receiving: Bool) -> String {
+    /// Reads only state that changes on real events, never the meters.
+    var menuIcon: String {
         switch role {
         case nil: return "setup"
         case .send:
@@ -557,7 +564,7 @@ final class AppModel {
             if receiver.error != nil { return "warning" }
             if case .ready = driver {} else { return "warning" }
             if receiver.peers.contains(where: { $0.approval == nil && $0.online }) { return "receive-ask" }
-            return receiving ? "receive-on" : "receive-idle"
+            return hearingAudio ? "receive-on" : "receive-idle"
         }
     }
 }

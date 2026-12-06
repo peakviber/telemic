@@ -863,7 +863,8 @@ struct SwapSymbol: View {
 // MARK: - Live meters
 //
 // These are the only views that read `model.live` (10 updates a second), so they're the
-// only ones redrawn that often. Everything else, menus included, redraws on real events.
+// only ones redrawn that often. Everything else, the menu bar icon and menus included,
+// redraws on real events.
 
 struct PeerMeter: View {
     @Environment(AppModel.self) private var model
@@ -894,7 +895,7 @@ struct MenuBarLabel: View {
     let model: AppModel
 
     var body: some View {
-        Image(nsImage: MenuBarIcon.image(model.menuIcon(receiving: model.live.receiver.receiving)))
+        Image(nsImage: MenuBarIcon.image(model.menuIcon))
     }
 }
 

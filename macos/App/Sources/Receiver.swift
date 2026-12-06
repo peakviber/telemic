@@ -47,11 +47,13 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
         var levels: [UUID: Float] = [:]
         var bufferMs: [UUID: Int] = [:]
         var loss: [UUID: Loss] = [:]
-        var receiving = false
     }
 
     var onUpdate: ((Snapshot) -> Void)?
     var onLive: ((Live) -> Void)?
+    /// Called when audio starts or stops arriving from the sender being listened to (only then,
+    /// not every tick: the menu bar icon follows it).
+    var onHearing: ((Bool) -> Void)?
     /// Called once per new sender that asks to connect (for a notification).
     var onPending: ((UUID, String, String) -> Void)?
 
@@ -215,7 +217,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
 
     func stop() {
         q.sync {
-            onUpdate = nil; onLive = nil; onPending = nil
+            onUpdate = nil; onLive = nil; onHearing = nil; onPending = nil
             mixTimer?.cancel(); mixTimer = nil
             uiTimer?.cancel(); uiTimer = nil
             socket?.close(); socket = nil
@@ -575,16 +577,20 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
                 if let stats = lossStats(p) { l.loss[p.id] = Loss(network: stats.0, residual: stats.1) }
                 p.peak = 0
             }
-            l.receiving = peers.values.contains { isAudible($0) && Date().timeIntervalSince($0.lastAudio) < 0.5 }
             live = l
         }
+        let hearing = peers.values.contains { isAudible($0) && Date().timeIntervalSince($0.lastAudio) < 0.5 }
+        let hearingChanged = hearing != lastHearing
+        lastHearing = hearing
 
-        let cb = onUpdate, liveCb = onLive
+        let cb = onUpdate, liveCb = onLive, hearingCb = onHearing
         DispatchQueue.main.async {
             cb?(s)
+            if hearingChanged { hearingCb?(hearing) }
             if let live { liveCb?(live) }
         }
     }
+    private var lastHearing = false
 
     private func snapshot() -> Snapshot {
         var s = Snapshot()
