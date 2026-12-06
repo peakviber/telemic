@@ -14,7 +14,7 @@ export const GET: APIRoute = () => {
     "",
     `Install Telemic on both computers: \`${brew}\`, or download it from ${new URL(download, url)}.`,
     "",
-    ...steps.map((step, i) => `${i + 1}. ${step}`),
+    ...steps.map(({ text }, i) => `${i + 1}. ${text}`),
     "",
     "## Details",
     "",

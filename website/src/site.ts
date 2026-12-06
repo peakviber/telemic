@@ -12,7 +12,7 @@ export const title = "Telemic: Use your microphone on another computer";
 export const description =
   "Free, open-source virtual microphone over Tailscale or your local network. Use your laptop's mic in remote desktop sessions and on computers without one, like a Mac mini.";
 export const summary =
-  "Telemic sends your microphone to another computer over Tailscale or your local network. There it shows up as a virtual microphone that any app can use.";
+  "Telemic sends your microphone to another computer over Tailscale or your local network, where it shows up as a virtual microphone any app can use.";
 
 // Platform facts live here only, so adding a platform means editing this block.
 export const os = "macOS 26 or later";
@@ -21,30 +21,33 @@ export const downloadLabel = "Download for macOS";
 
 export const uses = [
   {
+    icon: "network",
     title: "Your mic, across your tailnet",
-    text: "Use your laptop's microphone on any computer in your tailnet, in the next room or in another city, with latency low enough for calls. Telemic finds your devices through Tailscale, and works on a plain local network too.",
+    text: "Use your laptop's microphone on any computer in your tailnet, in the next room or another city. It works on a plain local network too.",
   },
   {
+    icon: "screen",
     title: "A mic for remote desktop",
-    text: "Remote desktop apps bring the remote computer's sound to you, but often not your voice back to it. Telemic gives the remote computer its own microphone, so calls and dictation work there. No microphone forwarding needed, and no echo.",
+    text: "Remote desktop apps often don't carry your voice to the remote computer. Telemic gives it its own microphone, with no echo.",
   },
   {
+    icon: "mic",
     title: "A mic for computers without one",
-    text: "A Mac mini, Mac Studio or Mac Pro has no built-in microphone. Instead of buying one, lend it the microphone of the laptop next to it.",
+    text: "A Mac mini, Mac Studio or Mac Pro has no built-in microphone. Lend it your laptop's.",
   },
 ];
 
 export const steps = [
-  "On the computer that needs a mic, choose Receive, then Install driver. A microphone called Telemic appears.",
-  "On the computer with the mic, choose Send, pick the receiver from Nearby receivers (or type its address), and turn the mic on.",
-  "On the receiver, click Allow. Then choose Telemic as the microphone in any app.",
+  { title: "Receive", text: "On the computer that needs a mic, choose Receive, then Install driver. A microphone called Telemic appears." },
+  { title: "Send", text: "On the computer with the mic, choose Send, pick the receiver and turn the mic on." },
+  { title: "Allow", text: "On the receiver, click Allow. Then choose Telemic as the microphone in any app." },
 ];
 
 export const facts = [
-  { term: "Works with", text: "Any app that uses a microphone: Zoom, Google Meet, Microsoft Teams, FaceTime, Discord, dictation, and more." },
-  { term: "Network", text: "Tailscale or a local network. Devices are found automatically, or connect by address." },
-  { term: "Latency", text: "About 30–100 ms, depending on the network. Lost packets are recovered, so speech stays clear." },
-  { term: "Privacy", text: "End-to-end encrypted. A sender must be allowed on the receiver first." },
+  { term: "Works with", text: "Zoom, Google Meet, Microsoft Teams, FaceTime, Discord, dictation: any app that uses a microphone." },
+  { term: "Network", text: "Tailscale or a local network. Devices are found automatically." },
+  { term: "Latency", text: "About 30–100 ms. Lost packets are recovered, so speech stays clear." },
+  { term: "Privacy", text: "End-to-end encrypted. You allow each sender first." },
   { term: "Runs on", text: `${platforms}, on both computers.` },
   { term: "Price", text: "Free and open source (MIT license). Updates install automatically." },
 ];
@@ -54,13 +57,13 @@ export const facts = [
 export const comparison = {
   title: "Telemic vs. SonoBus + BlackHole",
   intro:
-    "We built Telemic after using SonoBus with BlackHole for this. It worked, but it took a while to set up, needed reconnecting by hand, and in remote desktop sessions it sent our own voice back to us.",
+    "We used SonoBus with BlackHole for this before. It worked, but setup was slow, reconnecting was manual, and remote desktop sent our own voice back to us.",
   rows: [
-    { label: "Install", telemic: "Telemic on both computers", other: "SonoBus on both, plus BlackHole on the receiving one" },
-    { label: "Set up", telemic: "Install the driver once, pick the receiver, click Allow", other: "Join the same group on both, send SonoBus's output to BlackHole, choose BlackHole as the mic" },
-    { label: "Finding the other computer", telemic: "Automatic, over Tailscale or a local network", other: "A group name on SonoBus's server, or an IP address and port" },
-    { label: "After sleep or a network change", telemic: "Reconnects by itself", other: "Rejoin the group yourself" },
-    { label: "Echo in remote desktop", telemic: "None: nothing is played on the receiving computer", other: "Your voice plays into BlackHole, where a remote desktop app can send it back" },
+    { label: "Install", telemic: "One app on both computers", other: "SonoBus on both, plus BlackHole on the receiver" },
+    { label: "Set up", telemic: "Install the driver, pick the receiver, click Allow", other: "Join a group on both, route SonoBus to BlackHole, choose BlackHole as the mic" },
+    { label: "Finding the other computer", telemic: "Automatic", other: "A group name, or an IP address and port" },
+    { label: "After sleep or a network change", telemic: "Reconnects by itself", other: "Rejoin by hand" },
+    { label: "Echo in remote desktop", telemic: "None: nothing is played on the receiver", other: "Your voice plays into BlackHole, and a remote desktop app can send it back" },
     { label: "Encryption", telemic: "End-to-end, and only senders you allow", other: "None" },
   ],
 };
@@ -68,27 +71,27 @@ export const comparison = {
 export const faq = [
   {
     q: "Can I use my MacBook's microphone on my Mac mini?",
-    a: "Yes. Install Telemic on both, set the Mac mini to Receive and the MacBook to Send. The Mac mini gets a microphone called Telemic that works in every app. The two can share a Wi-Fi network or be connected through Tailscale.",
+    a: "Yes. Install Telemic on both, set the Mac mini to Receive and the MacBook to Send. The Mac mini gets a microphone called Telemic that works in every app, over the same Wi-Fi or Tailscale.",
   },
   {
     q: "How do I use my microphone in a remote desktop session?",
-    a: "Run Telemic on both computers alongside your remote desktop app. Your voice goes to the remote computer, where it shows up as a microphone called Telemic; choose it in the call or dictation settings there. Telemic doesn't rely on the remote desktop app to forward your microphone, so it works with any of them, such as Screen Sharing, Jump Desktop or Parsec.",
+    a: "Run Telemic on both computers next to your remote desktop app, then choose the Telemic microphone on the remote computer. It works with any remote desktop app, such as Screen Sharing, Jump Desktop or Parsec.",
   },
   {
     q: "Can I send my microphone over Tailscale?",
-    a: "Yes. Telemic finds the other computers in your tailnet by itself and streams your microphone over Tailscale with about 30–100 ms of latency, so it works across cities as well as across a room. The receiver can be set to accept only devices in your tailnet.",
+    a: "Yes. Telemic finds the computers in your tailnet and streams your microphone over Tailscale with about 30–100 ms of latency. The receiver can accept only devices in your tailnet.",
   },
   {
     q: "Will there be an echo?",
-    a: "No. Telemic never plays your voice on the receiving computer; it hands it straight to the virtual microphone. A remote desktop app that captures the remote computer's sound has nothing to send back to you.",
+    a: "No. Telemic never plays your voice on the receiving computer; it goes straight to the virtual microphone, so a remote desktop app has nothing to send back.",
   },
   {
     q: "How is Telemic different from SonoBus with BlackHole?",
-    a: "That combination works, but you set up two apps, route the audio yourself and rejoin after a disconnect. SonoBus also plays the sound into BlackHole on the remote computer, where a remote desktop app can pick it up and send it back as an echo, and it doesn't encrypt audio. Telemic is one app with its own virtual microphone: it finds your computers, reconnects by itself, encrypts everything and plays nothing.",
+    a: "With SonoBus and BlackHole you set up two apps, route the audio yourself and rejoin after a disconnect, and the audio isn't encrypted. Telemic is one app with its own virtual microphone: it finds your computers, reconnects by itself and encrypts everything.",
   },
   {
     q: "How is Telemic different from Jump Desktop's microphone forwarding?",
-    a: "Jump Desktop forwards your microphone during its own remote sessions. Telemic works on its own: next to any remote desktop app, or with none at all, such as a Mac mini on your desk that has no microphone. It is also free and open source.",
+    a: "Jump Desktop forwards your microphone only during its own sessions. Telemic works with any remote desktop app, or with none, such as a Mac mini on your desk. It is also free and open source.",
   },
   {
     q: "How much latency is there?",
@@ -96,14 +99,14 @@ export const faq = [
   },
   {
     q: "Is my audio private?",
-    a: "Yes. Audio is end-to-end encrypted between the two computers. A new sender isn't heard until you click Allow on the receiver, and both sides show a fingerprint you can compare.",
+    a: "Yes. Audio is end-to-end encrypted. A new sender isn't heard until you click Allow on the receiver, and both sides show a fingerprint you can compare.",
   },
   {
     q: "Is Telemic free, and what does it run on?",
-    a: `Telemic is free and open source under the MIT license. It currently runs on ${platforms}, and both computers need it.`,
+    a: `Telemic is free and open source under the MIT license. It runs on ${platforms}, and both computers need it.`,
   },
   {
     q: "Why isn't Telemic in the App Store?",
-    a: "Telemic installs a small audio driver to create its virtual microphone, which App Store apps aren't allowed to do. It is signed with a Developer ID and notarized by Apple, and installing the driver asks for your password once.",
+    a: "Telemic installs a small audio driver for its virtual microphone, which App Store apps can't do. It is signed with a Developer ID and notarized by Apple.",
   },
 ];
