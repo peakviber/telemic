@@ -28,8 +28,8 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
     {description && <meta name="description" content={description} />}
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f7f9fc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0f14" media="(prefers-color-scheme: dark)" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Telemic" />
@@ -54,15 +54,18 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
     {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
   </head>
   <body>
-    <header class="nav wrap">
-      <a class="brand" href="/">
-        <img src="/assets/favicon.svg" alt="" width="28" height="28" />
-        <span class="brand-text">Telemic<small>by peakviber</small></span>
-      </a>
-      <nav class="nav-links">
-        <a href="/#faq">FAQ</a>
-        <a href={repo}>GitHub</a>
-      </nav>
+    <header class="nav">
+      <div class="nav-inner wrap">
+        <a class="brand" href="/">
+          <img src="/assets/favicon.svg" alt="" width="28" height="28" />
+          <span class="brand-text">Telemic<small>by peakviber</small></span>
+        </a>
+        <nav class="nav-links">
+          <a href="/#setup">Set up</a>
+          <a href="/#faq">FAQ</a>
+          <a href={repo}>GitHub</a>
+        </nav>
+      </div>
     </header>
 
     <main>
