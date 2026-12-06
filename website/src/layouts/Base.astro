@@ -1,16 +1,23 @@
 ---
 import { Font } from "astro:assets";
 import "../styles/global.css";
+import { repo, pages } from "../site";
 
 interface Props {
   title: string;
   description?: string;
   noindex?: boolean;
+  /** schema.org structured data, written into the page as JSON-LD. */
+  schema?: object;
+  ogType?: "website" | "article";
 }
 
-const { title, description, noindex = false } = Astro.props;
-// Absolute once `site` is set in astro.config.mjs; crawlers need absolute og:image URLs.
-const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : "/assets/og-image.png";
+const { title, description, noindex = false, schema, ogType = "website" } = Astro.props;
+// Absolute once `site` is set in astro.config.mjs; crawlers need absolute URLs.
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const ogImage = new URL("/assets/og-image.png", Astro.site).href;
+// "<" escaped so the JSON can never close its <script> tag.
+const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
 ---
 
 <!doctype html>
@@ -20,13 +27,15 @@ const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
-    {noindex && <meta name="robots" content="noindex" />}
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f7f9fc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0f14" media="(prefers-color-scheme: dark)" />
 
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="Telemic" />
+    <meta property="og:locale" content="en_US" />
+    {!noindex && <meta property="og:url" content={canonical} />}
     <meta property="og:title" content={title} />
     {description && <meta property="og:description" content={description} />}
     <meta property="og:image" content={ogImage} />
@@ -43,14 +52,22 @@ const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : 
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
 
     <Font cssVariable="--font-inter" preload />
+    {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
   </head>
   <body>
-    <header class="nav wrap">
-      <a class="brand" href="/">
-        <img src="/assets/favicon.svg" alt="" width="28" height="28" />
-        <span class="brand-text">Telemic<small>by peakviber</small></span>
-      </a>
-      <a class="nav-link" href="https://github.com/peakviber/telemic">GitHub</a>
+    <header class="nav">
+      <div class="nav-inner wrap">
+        <a class="brand" href="/">
+          <img src="/assets/favicon.svg" alt="" width="28" height="28" />
+          <span class="brand-text">Telemic<small>by peakviber</small></span>
+        </a>
+        <nav class="nav-links">
+          <a href="/#setup">Set up</a>
+          <a href="/#faq">FAQ</a>
+          <a href="/how-it-works/">How it works</a>
+          <a href={repo}>GitHub</a>
+        </nav>
+      </div>
     </header>
 
     <main>
@@ -60,9 +77,10 @@ const ogImage = Astro.site ? new URL("/assets/og-image.png", Astro.site).href : 
     <footer class="footer wrap">
       <span>© {new Date().getFullYear()} Telemic</span>
       <nav>
-        <a href="https://github.com/peakviber/telemic">GitHub</a>
-        <a href="https://github.com/peakviber/telemic/releases">Releases</a>
-        <a href="https://github.com/peakviber/telemic/blob/main/LICENSE">License</a>
+        {pages.map(({ path, title }) => <a href={path}>{title}</a>)}
+        <a href={repo}>GitHub</a>
+        <a href={`${repo}/releases`}>Releases</a>
+        <a href={`${repo}/blob/main/LICENSE`}>License</a>
       </nav>
     </footer>
   </body>

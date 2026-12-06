@@ -1,0 +1,76 @@
+---
+import Article from "../../layouts/Article.astro";
+import { comparison, os } from "../../site";
+---
+
+<Article
+  title="Telemic vs. SonoBus + BlackHole"
+  description="Two ways to forward a microphone to a remote Mac: SonoBus with BlackHole, or Telemic. Both setups step by step, a feature comparison, and which one fits which job."
+  heading="Telemic vs. SonoBus + BlackHole for a remote microphone on macOS"
+  lead="SonoBus with BlackHole is the setup most often suggested for using your local microphone on a remote Mac. Telemic was built to replace it for that one job. Here is how they differ."
+>
+  <h2 id="short">The short answer</h2>
+  <ul>
+    <li><strong>Choose Telemic</strong> if both computers are Macs and you want a microphone for calls, meetings or dictation on the remote one, with little setup.</li>
+    <li><strong>Choose SonoBus + BlackHole</strong> if the sending computer is not a Mac, or you need stereo or music-quality audio, or several people playing together.</li>
+  </ul>
+
+  <h2 id="sonobus">How SonoBus + BlackHole works</h2>
+  <p>
+    <a href="https://sonobus.net">SonoBus</a> is a free, open-source app for sending audio between computers,
+    made for musicians playing together. <a href="https://existential.audio/blackhole/">BlackHole</a> is a free,
+    open-source virtual audio device for macOS that passes whatever is played into it to apps that record from it.
+    Together they can act as a remote microphone:
+  </p>
+  <ol>
+    <li>Install SonoBus on both computers, and BlackHole on the remote Mac.</li>
+    <li>Connect the two SonoBus apps: join the same group on both, or enter the other one's IP address and port.</li>
+    <li>On the remote Mac, set SonoBus to play its output into BlackHole.</li>
+    <li>In each app on the remote Mac, choose BlackHole as the microphone.</li>
+  </ol>
+  <p>
+    This works. The weak points are that your voice is <em>played</em> on the remote Mac, so a remote desktop
+    app that captures the Mac's sound can send it back to you as an echo; that you rejoin by hand after sleep
+    or a network change; and that the audio is not encrypted.
+  </p>
+
+  <h2 id="telemic">How Telemic works</h2>
+  <p>
+    Telemic is one app that does only this. Its receiver hands the audio directly to its own virtual
+    microphone, so nothing is played on the remote Mac and there is nothing to route.
+  </p>
+  <ol>
+    <li>Install Telemic on both Macs.</li>
+    <li>On the remote Mac, choose Receive and install the driver. A microphone called Telemic appears.</li>
+    <li>On your Mac, choose Send and pick the receiver, which is found automatically.</li>
+    <li>On the remote Mac, click Allow once, then choose Telemic as the microphone.</li>
+  </ol>
+
+  <h2 id="table">Side by side</h2>
+  <div class="table-scroll" role="region" aria-labelledby="table" tabindex="0">
+    <table class="compare">
+      <thead>
+        <tr><td></td><th scope="col">Telemic</th><th scope="col">SonoBus + BlackHole</th></tr>
+      </thead>
+      <tbody>
+        {comparison.rows.map(({ label, telemic, other }) => (
+          <tr><th scope="row">{label}</th><td>{telemic}</td><td>{other}</td></tr>
+        ))}
+        <tr><th scope="row">Virtual audio device</th><td>Built in</td><td>BlackHole, installed separately</td></tr>
+        <tr><th scope="row">Audio</th><td>Voice: mono, 48 kHz, Opus</td><td>Mono, stereo or more channels; Opus or uncompressed</td></tr>
+        <tr><th scope="row">Runs on</th><td>{os}, on both computers</td><td>SonoBus: macOS, Windows, Linux, iOS, Android. BlackHole: macOS.</td></tr>
+        <tr><th scope="row">Price and license</th><td>Free, open source (MIT)</td><td>Free, open source (GPL-3.0)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">
+    SonoBus facts are from its <a href="https://sonobus.net/sonobus_userguide.pdf">user guide</a>.
+    We have not measured the two against each other, so this page makes no latency or quality claims about SonoBus.
+  </p>
+
+  <h2 id="more">Related</h2>
+  <ul>
+    <li><a href="/guides/remote-desktop-microphone-mac/">How to use your local microphone on a remote Mac</a></li>
+    <li><a href="/how-it-works/">How Telemic works</a></li>
+  </ul>
+</Article>

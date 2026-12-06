@@ -46,9 +46,12 @@ enum SelfTest {
         let receiver = ReceiverEngine(port: port, autoApprove: true)
         var last = ReceiverEngine.Snapshot()
         var lastLive = ReceiverEngine.Live()
+        var loudest: Float = 0      // the meters read 0 again once the stream stops
         var snapshotChanges = 0
+        var hearing = false, hearingChanges = 0
         receiver.onUpdate = { if $0 != last { snapshotChanges += 1 }; last = $0 }
-        receiver.onLive = { lastLive = $0 }
+        receiver.onLive = { lastLive = $0; loudest = max(loudest, $0.levels.values.max() ?? 0) }
+        receiver.onHearing = { hearing = $0; hearingChanges += 1 }
         receiver.start()
 
         let sender = SenderEngine()
@@ -83,6 +86,7 @@ enum SelfTest {
 
         // Stream 2 s of 440 Hz in real time.
         snapshotChanges = 0
+        hearingChanges = 0
         var phase = 0.0
         for _ in 0..<100 {
             let chunk = (0..<960).map { _ -> Float in
@@ -99,9 +103,12 @@ enum SelfTest {
         say("ok   receiver decrypted and decoded audio")
         // Meters change constantly while audio flows; the structural snapshot (what menus
         // observe) must not, or open submenus get rebuilt and close.
-        guard (lastLive.levels[peer!.id] ?? 0) > 0 || lastLive.receiving else { say("FAIL no live levels"); return 1 }
+        guard loudest > 0 else { say("FAIL no live levels"); return 1 }
         guard snapshotChanges <= 1 else { say("FAIL snapshot changed \(snapshotChanges)× while streaming"); return 1 }
         say("ok   structural snapshot stayed stable while streaming (\(snapshotChanges) change)")
+        // The menu bar icon follows `hearing`; it must flip once when audio starts, not every tick.
+        guard hearing, hearingChanges == 1 else { say("FAIL hearing flag: \(hearing), changed \(hearingChanges)×"); return 1 }
+        say("ok   hearing flag set once while streaming")
 
         // 12 s with 10% random packet loss: redundancy should rebuild almost all of it.
         sender.dropRate = 0.10

@@ -1,25 +1,179 @@
 ---
 import Base from "../layouts/Base.astro";
+import {
+  url, repo, download, brew, title, description, summary, os, platforms, downloadLabel,
+  uses, steps, facts, comparison, faq, pages,
+} from "../site";
 
-const repo = "https://github.com/peakviber/telemic";
-// Redirects to the newest release's Telemic.dmg; see public/_redirects.
-const download = "/download";
+const app = `${url}/#app`;
+const schema = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", "@id": `${url}/#website`, name: "Telemic", url: `${url}/` },
+    {
+      "@type": "SoftwareApplication",
+      "@id": app,
+      name: "Telemic",
+      description: summary,
+      url: `${url}/`,
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: platforms,
+      downloadUrl: new URL(download, url).href,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      isAccessibleForFree: true,
+      license: `${repo}/blob/main/LICENSE`,
+      sameAs: [repo],
+      publisher: { "@type": "Organization", name: "peakviber", url: "https://github.com/peakviber" },
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${url}/#faq`,
+      about: { "@id": app },
+      mainEntity: faq.map(({ q, a }) => ({
+        "@type": "Question",
+        name: q,
+        acceptedAnswer: { "@type": "Answer", text: a },
+      })),
+    },
+  ],
+};
+
+// 24×24 stroke icons for the "What it's for" cards.
+const icons: Record<string, string> = {
+  network: '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4m0 0-5.5 5m5.5-5 5.5 5"/>',
+  screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7"/>',
+};
 ---
 
-<Base
-  title="Telemic — Use one Mac's mic on another Mac"
-  description="Free, open-source menu bar app. Turn one Mac's microphone into a virtual mic on another Mac, over Tailscale or your local network."
->
+<Base {title} {description} {schema}>
   <section class="hero wrap">
-    <img class="hero-icon" src="/assets/favicon.svg" alt="Telemic icon" width="104" height="104" />
-    <h1>Your Mac's mic,<br />on another Mac.</h1>
-    <p class="lead">
-      A free menu bar app. One Mac's microphone becomes a virtual mic on another — over Tailscale or your local network.
-    </p>
+    <img class="hero-icon" src="/assets/favicon.svg" alt="Telemic icon" width="96" height="96" fetchpriority="high" />
+    <h1>Your mic,<br /><span class="grad">on a remote Mac.</span></h1>
+    <p class="lead">{summary}</p>
     <div class="cta">
-      <a class="button" href={download}>Download for Mac</a>
+      <a class="button" href={download}>{downloadLabel}</a>
       <a class="button secondary" href={repo}>View source</a>
     </div>
-    <p class="fine">Free &amp; open source · macOS 13+ · Apple silicon &amp; Intel</p>
+    <p class="fine">Free &amp; open source · {os}</p>
+
+    <div class="flow" role="img" aria-label="A laptop sends its microphone to a remote Mac, where it appears as a microphone called Telemic.">
+      <div class="device">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>
+        <strong>Send</strong>
+        <span>The computer with the mic</span>
+      </div>
+      <div class="link" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="device">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8m-4-4v4" /></svg>
+        <strong>Receive</strong>
+        <span>The Mac that gets the mic</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="uses">
+    <h2 id="uses">What it's for</h2>
+    <div class="cards">
+      {uses.map(({ icon, title, text }) => (
+        <article class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" set:html={icons[icon]} />
+          <h3>{title}</h3>
+          <p>{text}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="setup">
+    <h2 id="setup">Set up in three steps</h2>
+    <p class="sub">Install Telemic on both computers with <a href={download}>the download</a> or Homebrew:</p>
+    <div class="command">
+      <pre><code>{brew}</code></pre>
+      <button type="button" class="copy" data-copy={brew}>Copy</button>
+    </div>
+    <ol class="steps">
+      {steps.map(({ title, text }) => (
+        <li>
+          <h3>{title}</h3>
+          <p>{text}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="section wrap" aria-labelledby="details">
+    <h2 id="details">The details</h2>
+    <dl class="facts">
+      {facts.map(({ term, text }) => (
+        <div>
+          <dt>{term}</dt>
+          <dd>{text}</dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+
+  <section class="section wrap" aria-labelledby="compare">
+    <h2 id="compare">{comparison.title}</h2>
+    <p class="sub">{comparison.intro}</p>
+    <div class="table-scroll" role="region" aria-labelledby="compare" tabindex="0">
+      <table class="compare">
+        <thead>
+          <tr><td></td><th scope="col">Telemic</th><th scope="col">SonoBus + BlackHole</th></tr>
+        </thead>
+        <tbody>
+          {comparison.rows.map(({ label, telemic, other }) => (
+            <tr><th scope="row">{label}</th><td>{telemic}</td><td>{other}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="more"><a href="/compare/sonobus-blackhole/">Full comparison, with both setups step by step</a></p>
+  </section>
+
+  <section class="section wrap" aria-labelledby="faq">
+    <h2 id="faq">FAQ</h2>
+    <div class="faq">
+      {faq.map(({ q, a }) => (
+        <details>
+          <summary><h3>{q}</h3></summary>
+          <p>{a}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="learn">
+    <h2 id="learn">Learn more</h2>
+    <div class="cards">
+      {pages.map(({ path, title, text }) => (
+        <article class="card">
+          <h3><a href={path}>{title}</a></h3>
+          <p>{text}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="closing">
+      <h2>Try Telemic</h2>
+      <p>Free and open source. Install it on both computers.</p>
+      <div class="cta">
+        <a class="button" href={download}>{downloadLabel}</a>
+        <a class="button secondary" href={repo}>View source</a>
+      </div>
+    </div>
   </section>
 </Base>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".copy")) {
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(button.dataset.copy ?? "");
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = "Copy"), 1500);
+    });
+  }
+</script>
