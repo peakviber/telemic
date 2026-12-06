@@ -221,7 +221,9 @@ async fn handle(incoming: wtransport::endpoint::IncomingSession, token: Arc<Stri
         return Ok(());
     }
     let conn = request.accept().await?;
-    let id = ACTIVE.fetch_add(1, Ordering::SeqCst) + 1;
+    // Claimed on the first audio packet, so a sender that never starts
+    // (e.g. mic permission denied) doesn't cut off the current one.
+    let mut id = None;
     eprintln!("connected: {who}");
     let mut session = Session::new()?;
     let mut tick = tokio::time::interval(Duration::from_secs(1));
@@ -229,12 +231,15 @@ async fn handle(incoming: wtransport::endpoint::IncomingSession, token: Arc<Stri
         tokio::select! {
             dgram = conn.receive_datagram() => {
                 let dgram = match dgram { Ok(d) => d, Err(e) => { eprintln!("disconnected: {who} ({e})"); return Ok(()); } };
-                if ACTIVE.load(Ordering::SeqCst) != id {
+                let d = dgram.payload();
+                if d.first() == Some(&T_AUDIO) && id.is_none() {
+                    id = Some(ACTIVE.fetch_add(1, Ordering::SeqCst) + 1);
+                }
+                if id.is_some_and(|id| ACTIVE.load(Ordering::SeqCst) != id) {
                     eprintln!("replaced by a newer sender: {who}");
                     conn.close(1u32.into(), b"replaced by another sender");
                     return Ok(());
                 }
-                let d = dgram.payload();
                 match d.first() {
                     Some(&T_AUDIO) => if let Err(e) = session.on_audio(&d, &sink) { eprintln!("bad packet: {e}"); },
                     Some(&T_PING) => { let mut p = d.to_vec(); p[0] = T_PONG; let _ = conn.send_datagram(p); }
