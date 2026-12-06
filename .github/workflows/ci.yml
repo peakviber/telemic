@@ -1,0 +1,72 @@
+# Pull request check for the macOS app: builds it (ad hoc signed) and runs test.sh.
+# Runs only when a PR touches macos/ (or this file). The website needs no check here:
+# Cloudflare builds a preview for every push.
+#
+# "App" is meant to be a required status check on main. The workflow itself runs on every PR
+# so that the check always reports: a PR that doesn't touch the app gets "App" marked
+# skipped, which counts as passing, instead of a check that never arrives and blocks the merge.
+#
+# Safe for pull requests from forks: plain pull_request trigger, read-only token, no secrets.
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$PR" ]; then echo "app=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          FILES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          echo "$FILES"
+          if echo "$FILES" | grep -qE '^(macos/|\.github/workflows/ci\.yml$)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  app:
+    name: App
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Same Xcode choice as release.yml, so what builds here builds there.
+      - name: Newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          SDK=$(xcrun --show-sdk-version)
+          echo "Using $XCODE, macOS SDK $SDK"
+          [ "${SDK%%.*}" -ge 26 ] || { echo "macOS SDK $SDK is too old"; exit 1; }
+
+      - name: Build
+        run: ./build-app.sh
+
+      - name: Test
+        run: ./test.sh
