@@ -507,18 +507,47 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
     var currentLink: Link { q.sync { link } }
     var currentRTT: Int? { q.sync { rttMs } }
 
-    /// `meters: false` (right after a user action) sends only the structural snapshot, so the
-    /// level peak keeps its usual 100 ms window.
+    // MARK: Publishing
+
+    /// Whether anyone shows the meter (the app's panel is on screen). While nobody does,
+    /// `onLive` isn't called at all.
+    private var metersWanted = true
+    // What the app was last sent: it only hears about changes.
+    private var lastSnapshot: Snapshot?
+    private var lastLive: Live?
+
+    /// The app turns the meter on while its panel is on screen and off when it closes, so a
+    /// closed panel costs the main thread nothing. Turning it on sends the current one at once.
+    func setMetersWanted(_ on: Bool) {
+        q.async { [self] in
+            guard on != metersWanted else { return }
+            metersWanted = on
+            lastLive = nil
+            if on, ui != nil { publish() }
+        }
+    }
+
+    /// Runs every 100 ms, and right after user actions. Sends the app only what changed since
+    /// the last time, so with nothing going on (or only the meter while nobody shows it) the
+    /// main thread isn't woken at all.
+    /// `meters: false` (right after a user action) leaves the level peak alone, so it keeps
+    /// its usual 100 ms window.
     private func publish(meters: Bool = true) {
         let s = snapshot()
+        let snapshotChanged = s != lastSnapshot
+        lastSnapshot = s
+
         var live: Live?
         if meters {
-            live = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
+            let l = Live(level: Audio.meter(peak), rttMs: link == .connecting ? nil : rttMs)
             peak = 0
+            if metersWanted, l != lastLive { live = l; lastLive = l }
         }
+
+        guard snapshotChanged || live != nil else { return }
         let cb = onUpdate, liveCb = onLive
         DispatchQueue.main.async {
-            cb?(s)
+            if snapshotChanged { cb?(s) }
             if let live { liveCb?(live) }
         }
     }

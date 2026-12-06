@@ -26,6 +26,7 @@ struct MenuView: View {
         .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { FitWindowToContent(height: $0.size.height) })
+        .background(OnScreenReader { model.setPanelVisible($0) })
         // Pinned to the top: while the window animates to a new height, the content stays put
         // and only the bottom edge moves. minHeight 0 stops AppKit from snapping the window
         // taller on its own before FitWindowToContent can animate it.
@@ -46,6 +47,47 @@ enum PanelAnimation {
     /// SF Symbol swaps at twice the system's speed (about 0.25 s instead of 0.5), in step
     /// with the rest of the panel.
     static var symbolSwap: ContentTransition { .symbolEffect(.replace, options: .speed(2)) }
+}
+
+/// Tells whether the window holding this view is on screen, from AppKit's occlusion state:
+/// false when the panel closes (MenuBarExtra only orders it out, keeping its views alive),
+/// when it's covered, or when the display sleeps.
+private struct OnScreenReader: NSViewRepresentable {
+    let onChange: @MainActor (Bool) -> Void
+
+    func makeNSView(context: Context) -> OnScreenView {
+        let view = OnScreenView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateNSView(_ view: OnScreenView, context: Context) { view.onChange = onChange }
+}
+
+private final class OnScreenView: NSView {
+    var onChange: (@MainActor (Bool) -> Void)?
+    private var observer: NSObjectProtocol?
+    private var reported: Bool?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        if let w = window {
+            observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                              object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.report() }
+            }
+        }
+        report()
+    }
+
+    private func report() {
+        let visible = window?.occlusionState.contains(.visible) ?? false
+        guard visible != reported else { return }
+        reported = visible
+        onChange?(visible)
+    }
 }
 
 /// Keeps the menu bar window exactly as tall as its content, top edge in place. MenuBarExtra
@@ -862,9 +904,9 @@ struct SwapSymbol: View {
 
 // MARK: - Live meters
 //
-// These are the only views that read `model.live` (10 updates a second), so they're the
-// only ones redrawn that often. Everything else, the menu bar icon and menus included,
-// redraws on real events.
+// These are the only views that read `model.live` (10 updates a second while the panel is
+// on screen, none while it's closed), so they're the only ones redrawn that often.
+// Everything else, the menu bar icon and menus included, redraws on real events.
 
 struct PeerMeter: View {
     @Environment(AppModel.self) private var model

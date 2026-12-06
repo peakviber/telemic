@@ -560,37 +560,67 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     }
     static let failOverAfter: TimeInterval = 5
 
-    /// `meters: false` (right after a user action) sends only the structural snapshot, so the
-    /// level peaks keep their usual 100 ms window.
+    // MARK: Publishing
+
+    /// Whether anyone shows the meters (the app's panel is on screen). While nobody does,
+    /// `onLive` isn't called at all.
+    private var metersWanted = true
+    // What the app was last sent: it only hears about changes.
+    private var lastSnapshot: Snapshot?
+    private var lastLive: Live?
+    private var lastHearing = false
+
+    /// The app turns the meters on while its panel is on screen and off when it closes, so a
+    /// closed panel costs the main thread nothing. Turning them on sends the current ones at once.
+    func setMetersWanted(_ on: Bool) {
+        q.async { [self] in
+            guard on != metersWanted else { return }
+            metersWanted = on
+            lastLive = nil
+            if on, uiTimer != nil { publish() }
+        }
+    }
+
+    /// Runs every 100 ms, and right after user actions. Sends the app only what changed since
+    /// the last time, so with nothing going on (or only meters while nobody shows them) the
+    /// main thread isn't woken at all.
+    /// `meters: false` (right after a user action) leaves the level peaks alone, so they keep
+    /// their usual 100 ms window.
     private func publish(meters: Bool = true) {
         failOver()
         // Drop senders that have been gone for a minute and were never approved.
         peers = peers.filter { approval(of: $0.value) != nil || Date().timeIntervalSince($0.value.lastSeen) < 60 }
+
         let s = snapshot()
+        let snapshotChanged = s != lastSnapshot
+        lastSnapshot = s
 
         var live: Live?
         if meters {
             var l = Live()
             for p in peers.values {
-                l.levels[p.id] = Audio.meter(p.peak)
-                if isAudible(p), isOnline(p), !p.playout.prebuffering { l.bufferMs[p.id] = p.playout.count / 48 }
-                if let stats = lossStats(p) { l.loss[p.id] = Loss(network: stats.0, residual: stats.1) }
+                if metersWanted {
+                    l.levels[p.id] = Audio.meter(p.peak)
+                    if isAudible(p), isOnline(p), !p.playout.prebuffering { l.bufferMs[p.id] = p.playout.count / 48 }
+                    if let stats = lossStats(p) { l.loss[p.id] = Loss(network: stats.0, residual: stats.1) }
+                }
                 p.peak = 0
             }
-            live = l
+            if metersWanted, l != lastLive { live = l; lastLive = l }
         }
+
         let hearing = peers.values.contains { isAudible($0) && Date().timeIntervalSince($0.lastAudio) < 0.5 }
         let hearingChanged = hearing != lastHearing
         lastHearing = hearing
 
+        guard snapshotChanged || hearingChanged || live != nil else { return }
         let cb = onUpdate, liveCb = onLive, hearingCb = onHearing
         DispatchQueue.main.async {
-            cb?(s)
+            if snapshotChanged { cb?(s) }
             if hearingChanged { hearingCb?(hearing) }
             if let live { liveCb?(live) }
         }
     }
-    private var lastHearing = false
 
     private func snapshot() -> Snapshot {
         var s = Snapshot()

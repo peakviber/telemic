@@ -39,6 +39,9 @@ final class AppModel {
     private(set) var hearingAudio = false
 
     let live = LiveStore()
+    /// Whether the menu bar panel is on screen. MenuBarExtra only hides the panel when it
+    /// closes, so its views stay alive; the engines send meters only while it's visible.
+    @ObservationIgnored private var panelVisible = false
     @ObservationIgnored private var receiverEngine: ReceiverEngine?
     @ObservationIgnored private var senderEngine: SenderEngine?
     private let notifier = PendingNotifier()
@@ -107,6 +110,7 @@ final class AppModel {
             e.onPending = { [weak self, weak e] id, name, fp in
                 if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, fingerprint: fp) }
             }
+            e.setMetersWanted(panelVisible)
             receiverEngine = e
             // Start from this engine's state (its remembered senders, offline), not what the
             // last receiving session left behind.
@@ -122,6 +126,7 @@ final class AppModel {
             e.onLive = { [weak self, weak e] l in
                 if let self, self.senderEngine === e, self.live.sender != l { self.live.sender = l }
             }
+            e.setMetersWanted(panelVisible)
             e.start()
             senderEngine = e
             // Start from this engine's state, not what the last sending session left behind.
@@ -398,6 +403,14 @@ final class AppModel {
     }
 
     // MARK: Panel
+
+    /// Opened, closed, or covered (display asleep): meters flow only while someone can see them.
+    func setPanelVisible(_ on: Bool) {
+        guard on != panelVisible else { return }
+        panelVisible = on
+        receiverEngine?.setMetersWanted(on)
+        senderEngine?.setMetersWanted(on)
+    }
 
     var driverReady: Bool { if case .ready = driver { return true } else { return false } }
     var approvedPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { $0.approval == .approved } }
