@@ -22,7 +22,7 @@ SAMPLE=0
 if DevToolsSecurity -status 2>/dev/null | grep -q "enabled"; then SAMPLE=1; fi
 echo "sample allowed: $SAMPLE"
 
-for variant in ${VARIANTS:-main labelfix labelfix-noanim nolive}; do
+for variant in ${VARIANTS:-main labelfix labelfix-noanim}; do
   # Fresh settings each run: the sender pins the receiver's (throwaway) key per address.
   defaults delete com.peakviber.telemic.perf 2>/dev/null || true
   extra=()

@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import SwiftUI
 
 // TEMPORARY measurement harness. Not for merging.
 //
@@ -65,8 +66,8 @@ enum Perf {
                              t, phase, visible ? "yes" : "no", procPct, mainPct, procPct - mainPct,
                              c["liveSet"] ?? 0, c["label"] ?? 0, c["meter"] ?? 0, c["levelBar"] ?? 0,
                              c["menuView"] ?? 0, c["receiverView"] ?? 0, c["peerRow"] ?? 0))
-                if t >= 20, !opened { opened = true; write("# opening panel"); togglePanel() }
-                if t >= 40, !closed { closed = true; write("# closing panel"); togglePanel() }
+                if t >= 20, !opened { opened = true; write("# opening panel (NSPanel stand-in)"); showStandIn(model) }
+                if t >= 40, !closed { closed = true; write("# closing panel (orderOut)"); standIn?.orderOut(nil) }
                 if t >= 62 {
                     write("# done")
                     child?.terminate()
@@ -75,6 +76,23 @@ enum Perf {
             }
         }
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// MenuBarExtra has no API to open its window and its status button has no target/action,
+    /// so the panel can't be opened from code. Stand-in: the same MenuView in an NSPanel,
+    /// shown with orderFrontRegardless and hidden with orderOut, as MenuBarExtra does.
+    nonisolated(unsafe) private static var standIn: NSPanel?
+
+    @MainActor
+    private static func showStandIn(_ model: AppModel) {
+        let panel = NSPanel(contentRect: NSRect(x: 200, y: 300, width: 320, height: 200),
+                            styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: false)
+        panel.titlebarAppearsTransparent = true
+        panel.isReleasedWhenClosed = false
+        panel.level = .statusBar
+        panel.contentView = NSHostingView(rootView: MenuView().environment(model))
+        panel.orderFrontRegardless()
+        standIn = panel
     }
 
     /// Clicks our status item, as the user would (opens or closes the panel).
