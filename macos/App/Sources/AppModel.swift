@@ -7,9 +7,9 @@ import SwiftUI
 enum Role: String { case send, receive }
 
 /// Meters and stats that change ~10× a second, kept apart from the rest of the state so
-/// it's clear what changes constantly. Observation tracks each property, so only the views
-/// that read these (the level bars, the menu bar icon) redraw on every tick; menus, whose
-/// open submenus close when SwiftUI rebuilds them, don't.
+/// it's clear what changes constantly. Observation tracks whole properties (a struct counts
+/// as one), so only views that read these redraw on every tick: the level bars and nothing
+/// else. Anything that changes rarely (like `AppModel.hearingAudio`) must not live in here.
 @MainActor @Observable
 final class LiveStore {
     var receiver = ReceiverEngine.Live()
@@ -34,8 +34,14 @@ final class AppModel {
     var telemicIsDefault = false
     var manualAddress = ""
     var manualError = false
+    /// Audio is arriving from the sender being listened to. The menu bar icon follows it, so it
+    /// is its own property, set only when it flips, apart from the meters in `live`.
+    private(set) var hearingAudio = false
 
     let live = LiveStore()
+    /// Whether the menu bar panel is on screen. MenuBarExtra only hides the panel when it
+    /// closes, so its views stay alive; the engines send meters only while it's visible.
+    @ObservationIgnored private var panelVisible = false
     @ObservationIgnored private var receiverEngine: ReceiverEngine?
     @ObservationIgnored private var senderEngine: SenderEngine?
     private let notifier = PendingNotifier()
@@ -88,6 +94,7 @@ final class AppModel {
             }
         }
         receiverSent = 0; senderSent = 0
+        hearingAudio = false
         switch role {
         case .receive:
             refreshDriver()
@@ -97,9 +104,13 @@ final class AppModel {
             e.onLive = { [weak self, weak e] l in
                 if let self, self.receiverEngine === e, self.live.receiver != l { self.live.receiver = l }
             }
+            e.onHearing = { [weak self, weak e] on in
+                if let self, self.receiverEngine === e { self.hearingAudio = on }
+            }
             e.onPending = { [weak self, weak e] id, name, fp in
                 if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, fingerprint: fp) }
             }
+            e.setMetersWanted(panelVisible)
             receiverEngine = e
             // Start from this engine's state (its remembered senders, offline), not what the
             // last receiving session left behind.
@@ -115,6 +126,7 @@ final class AppModel {
             e.onLive = { [weak self, weak e] l in
                 if let self, self.senderEngine === e, self.live.sender != l { self.live.sender = l }
             }
+            e.setMetersWanted(panelVisible)
             e.start()
             senderEngine = e
             // Start from this engine's state, not what the last sending session left behind.
@@ -392,6 +404,14 @@ final class AppModel {
 
     // MARK: Panel
 
+    /// Opened, closed, or covered (display asleep): meters flow only while someone can see them.
+    func setPanelVisible(_ on: Bool) {
+        guard on != panelVisible else { return }
+        panelVisible = on
+        receiverEngine?.setMetersWanted(on)
+        senderEngine?.setMetersWanted(on)
+    }
+
     var driverReady: Bool { if case .ready = driver { return true } else { return false } }
     var approvedPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { $0.approval == .approved } }
     var pendingPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { $0.approval == nil && $0.online } }
@@ -542,8 +562,8 @@ final class AppModel {
     }
 
     /// Menu bar icon: a resource name in `MenuBar/` (drawn by brand/make-assets.swift).
-    /// `receiving` comes from the live store (only the label observes it).
-    func menuIcon(receiving: Bool) -> String {
+    /// Reads only state that changes on real events, never the meters.
+    var menuIcon: String {
         switch role {
         case nil: return "setup"
         case .send:
@@ -557,7 +577,7 @@ final class AppModel {
             if receiver.error != nil { return "warning" }
             if case .ready = driver {} else { return "warning" }
             if receiver.peers.contains(where: { $0.approval == nil && $0.online }) { return "receive-ask" }
-            return receiving ? "receive-on" : "receive-idle"
+            return hearingAudio ? "receive-on" : "receive-idle"
         }
     }
 }
