@@ -21,6 +21,8 @@ use wtransport::{Endpoint, ServerConfig};
 
 pub const DEFAULT_PAGE_URL: &str = "https://send.telemic.app/";
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_PENDING_PEERS: usize = 8;
+const PENDING_SESSION_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Receives 48 kHz mono float32 PCM frames (10 ms = 480 samples per tick).
 pub type PcmSinkFn = Arc<dyn Fn(&[f32]) + Send + Sync>;
@@ -466,6 +468,14 @@ fn classify_path(path: &str, inner: &Inner) -> Option<AuthMode> {
         return None;
     }
     if path == "/v2/pair" {
+        let pending = inner
+            .peers
+            .values()
+            .filter(|p| p.state == LinkState::Pending)
+            .count();
+        if pending >= MAX_PENDING_PEERS {
+            return None;
+        }
         return Some(AuthMode::PairRequest);
     }
     None
@@ -499,6 +509,13 @@ async fn handle_session(
     let peer_id = Arc::new(Mutex::new(default_id.clone()));
     {
         let mut g = inner.lock().unwrap();
+        if matches!(auth, AuthMode::PairRequest) {
+            let pending = g.peers.values().filter(|p| p.state == LinkState::Pending).count();
+            if pending >= MAX_PENDING_PEERS {
+                conn.close(0u32.into(), b"too many pending requests");
+                return Ok(());
+            }
+        }
         let initial_state = match &auth {
             AuthMode::PairingToken | AuthMode::DeviceToken { .. } => LinkState::Active,
             AuthMode::PairRequest => LinkState::Pending,
@@ -592,8 +609,26 @@ async fn handle_session(
     }
 
     let mut stats_tick = tokio::time::interval(Duration::from_secs(1));
+    let pending_timeout = tokio::time::sleep(PENDING_SESSION_TIMEOUT);
+    tokio::pin!(pending_timeout);
+    let mut check_pending_timeout = matches!(auth, AuthMode::PairRequest);
     loop {
         tokio::select! {
+            _ = &mut pending_timeout, if check_pending_timeout => {
+                check_pending_timeout = false;
+                let pid = peer_id.lock().unwrap().clone();
+                let still_pending = inner
+                    .lock()
+                    .unwrap()
+                    .peers
+                    .get(&pid)
+                    .map(|p| p.state == LinkState::Pending)
+                    .unwrap_or(false);
+                if still_pending {
+                    conn.close(0u32.into(), b"pairing timeout");
+                    break;
+                }
+            }
             dgram = conn.receive_datagram() => {
                 let dgram = match dgram {
                     Ok(d) => d,
