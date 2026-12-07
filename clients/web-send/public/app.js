@@ -703,7 +703,9 @@ function createSenderSession() {
       opts.serverCertificateHashes = [{ algorithm: "sha-256", value: target.certHash }];
     }
 
+    let hadDeviceToken = false;
     if (target.deviceToken) {
+      hadDeviceToken = true;
       const url = buildSessionUrl(target.addr, { deviceToken: target.deviceToken });
       const wt = new WebTransport(url, opts);
       try {
@@ -712,16 +714,18 @@ function createSenderSession() {
       } catch (e) {
         try { wt.close(); } catch {}
         if (!target.token) throw e;
-        // Saved device_token was rejected or expired; clear it and fall back to pairing_token.
-        target.deviceToken = null;
-        saveReceiver(target);
-        renderReceiver();
       }
     }
 
     const url = buildSessionUrl(target.addr, { pairingToken: target.token });
     const wt = new WebTransport(url, opts);
     await wt.ready;
+    if (hadDeviceToken) {
+      // Receiver is reachable via pairing_token, so the previous device_token was rejected.
+      target.deviceToken = null;
+      saveReceiver(target);
+      renderReceiver();
+    }
     return wt;
   }
 
