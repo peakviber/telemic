@@ -703,16 +703,20 @@ function createSenderSession() {
       opts.serverCertificateHashes = [{ algorithm: "sha-256", value: target.certHash }];
     }
 
-    let hadDeviceToken = false;
-    if (target.deviceToken) {
-      hadDeviceToken = true;
-      const url = buildSessionUrl(target.addr, { deviceToken: target.deviceToken });
+    const triedDeviceToken = target.deviceToken || null;
+    if (triedDeviceToken) {
+      const url = buildSessionUrl(target.addr, { deviceToken: triedDeviceToken });
       const wt = new WebTransport(url, opts);
       try {
         await wt.ready;
+        if (stopped || !wantRunning) {
+          try { wt.close(); } catch {}
+          return null;
+        }
         return wt;
       } catch (e) {
         try { wt.close(); } catch {}
+        if (stopped || !wantRunning) return null;
         if (!target.token) throw e;
       }
     }
@@ -720,7 +724,11 @@ function createSenderSession() {
     const url = buildSessionUrl(target.addr, { pairingToken: target.token });
     const wt = new WebTransport(url, opts);
     await wt.ready;
-    if (hadDeviceToken) {
+    if (stopped || !wantRunning) {
+      try { wt.close(); } catch {}
+      return null;
+    }
+    if (triedDeviceToken && target.deviceToken === triedDeviceToken) {
       // Receiver is reachable via pairing_token, so the previous device_token was rejected.
       target.deviceToken = null;
       saveReceiver(target);
@@ -832,8 +840,8 @@ function createSenderSession() {
       return;
     }
 
-    if (!wantRunning || stopped) {
-      try { wt.close(); } catch {}
+    if (!wt || !wantRunning || stopped) {
+      try { wt?.close(); } catch {}
       return;
     }
 
