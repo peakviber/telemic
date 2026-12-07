@@ -23,6 +23,7 @@ pub const DEFAULT_PAGE_URL: &str = "https://send.telemic.app/";
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_PENDING_PEERS: usize = 8;
 const PENDING_SESSION_TIMEOUT: Duration = Duration::from_secs(60);
+const CERT_RENEWAL_INTERVAL: Duration = Duration::from_secs(12 * 24 * 60 * 60);
 
 /// Receives 48 kHz mono float32 PCM frames (10 ms = 480 samples per tick).
 pub type PcmSinkFn = Arc<dyn Fn(&[f32]) + Send + Sync>;
@@ -168,6 +169,7 @@ impl PeerState {
 
 struct Inner {
     receiver_name: String,
+    page_url: String,
     port: u16,
     cert_hash_b64url: String,
     pairing_token: String,
@@ -240,32 +242,18 @@ impl Receiver {
         let pairing_token = random_token_b64url();
 
         let (endpoint, port) = bind_endpoint(config.port, gen.identity)?;
-        let mut pairing_urls: Vec<String> = gen
-            .ips
-            .iter()
-            .map(|ip| {
-                build_pairing_url(
-                    &config.page_url,
-                    ip,
-                    port,
-                    &pairing_token,
-                    gen.cert_hash,
-                    Some(&config.receiver_name),
-                )
-            })
-            .collect();
-        let loopback: IpAddr = "127.0.0.1".parse().unwrap();
-        pairing_urls.push(build_pairing_url(
+        let pairing_urls = build_all_pairing_urls(
             &config.page_url,
-            &loopback,
+            &gen.ips,
             port,
             &pairing_token,
             gen.cert_hash,
-            Some(&config.receiver_name),
-        ));
+            &config.receiver_name,
+        );
 
         let inner = Arc::new(Mutex::new(Inner {
             receiver_name: config.receiver_name,
+            page_url: config.page_url,
             port,
             cert_hash_b64url: gen.cert_hash_b64url,
             pairing_token,
@@ -318,10 +306,15 @@ impl Receiver {
             })
         };
 
-        // Accept WebTransport sessions.
+        // Accept WebTransport sessions and periodically renew the 14-day self-signed cert.
         {
             let inner = inner.clone();
             tokio::spawn(async move {
+                let mut renew = tokio::time::interval_at(
+                    tokio::time::Instant::now() + CERT_RENEWAL_INTERVAL,
+                    CERT_RENEWAL_INTERVAL,
+                );
+                renew.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
                     tokio::select! {
                         incoming = endpoint.accept() => {
@@ -330,6 +323,27 @@ impl Receiver {
                             tokio::spawn(async move {
                                 let _ = handle_session(incoming, inner, rx).await;
                             });
+                        }
+                        _ = renew.tick() => {
+                            if let Ok(new_gen) = generate_self_signed() {
+                                let new_cfg = ServerConfig::builder()
+                                    .with_bind_default(port)
+                                    .with_identity(new_gen.identity)
+                                    .keep_alive_interval(Some(Duration::from_secs(3)))
+                                    .build();
+                                if endpoint.reload_config(new_cfg, false).is_ok() {
+                                    let mut g = inner.lock().unwrap();
+                                    g.cert_hash_b64url = new_gen.cert_hash_b64url;
+                                    g.pairing_urls = build_all_pairing_urls(
+                                        &g.page_url,
+                                        &new_gen.ips,
+                                        port,
+                                        &g.pairing_token,
+                                        new_gen.cert_hash,
+                                        &g.receiver_name,
+                                    );
+                                }
+                            }
                         }
                         _ = shutdown_rx.changed() => {
                             if *shutdown_rx.borrow() {
@@ -452,6 +466,30 @@ impl Drop for Receiver {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+fn build_all_pairing_urls(
+    page_url: &str,
+    ips: &[IpAddr],
+    port: u16,
+    pairing_token: &str,
+    cert_hash: [u8; 32],
+    receiver_name: &str,
+) -> Vec<String> {
+    let mut urls: Vec<String> = ips
+        .iter()
+        .map(|ip| build_pairing_url(page_url, ip, port, pairing_token, cert_hash, Some(receiver_name)))
+        .collect();
+    let loopback: IpAddr = "127.0.0.1".parse().unwrap();
+    urls.push(build_pairing_url(
+        page_url,
+        &loopback,
+        port,
+        pairing_token,
+        cert_hash,
+        Some(receiver_name),
+    ));
+    urls
 }
 
 fn bind_endpoint(explicit: Option<u16>, identity: wtransport::Identity) -> Result<(Endpoint<wtransport::endpoint::endpoint_side::Server>, u16)> {
