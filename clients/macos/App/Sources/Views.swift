@@ -477,9 +477,9 @@ struct PairingSection: View {
                     Spacer()
                     if options.count > 1, let current = model.selectedPairingOption {
                         Menu {
-                            ForEach(Array(options.enumerated()), id: \.element.id) { idx, opt in
+                            ForEach(options) { opt in
                                 Button {
-                                    model.selectedPairingIndex = idx
+                                    model.selectedPairingAddr = opt.addr
                                 } label: {
                                     Text("\(opt.label) · \(opt.addr)")
                                 }

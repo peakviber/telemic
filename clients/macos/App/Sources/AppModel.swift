@@ -32,7 +32,7 @@ final class AppModel {
     var manualAddress = ""
     var manualError = false
     var showQR = false
-    var selectedPairingIndex = 0
+    var selectedPairingAddr: String?
     var v2NoticePending = ProtocolV2Migration.noticePending
     private(set) var hearingAudio = false
 
@@ -201,7 +201,10 @@ final class AppModel {
     var selectedPairingOption: PairingOption? {
         let opts = pairingOptions
         guard !opts.isEmpty else { return nil }
-        return opts[min(selectedPairingIndex, opts.count - 1)]
+        if let addr = selectedPairingAddr, let match = opts.first(where: { $0.addr == addr }) {
+            return match
+        }
+        return opts.first
     }
 
     var activePairingURL: String? { selectedPairingOption?.url ?? receiver.primaryPairingURL }
@@ -444,7 +447,7 @@ final class AppModel {
         switch role {
         case .receive:
             k += ["\(driver)", "\(driverBusy)", driverError ?? "-", receiver.error ?? "-", "\(telemicIsDefault)",
-                  receiver.selected ?? "-", "\(showQR)", "\(selectedPairingIndex)", activePairingURL ?? "-"]
+                  receiver.selected ?? "-", "\(showQR)", selectedPairingAddr ?? "-", activePairingURL ?? "-"]
             k += receiver.peers.map { "\($0.id)|\($0.online)|\($0.approved)|\($0.version)" }
         case .send:
             k += [sender.target?.addr ?? "-", "\(sender.link)", sender.deniedBy ?? "-",
