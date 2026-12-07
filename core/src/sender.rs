@@ -3,15 +3,15 @@
 
 use crate::audio::OpusEncoder;
 use crate::protocol::{
-    decode_datagram, AudioDatagram, ClientMsg, Datagram, LinkState, PingDatagram, ReceiverStats,
-    ServerMsg, KIND_PING, MAX_CONTROL_LINE_BYTES,
+    decode_datagram, read_bounded_line, AudioDatagram, ClientMsg, Datagram, LinkState,
+    PingDatagram, ReceiverStats, ServerMsg, KIND_PING, MAX_CONTROL_LINE_BYTES,
 };
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::BufReader;
 use tokio::sync::{mpsc, watch};
 use wtransport::tls::Sha256Digest;
 use wtransport::{ClientConfig, Endpoint};
@@ -94,14 +94,7 @@ impl Sender {
             let status = status.clone();
             tokio::spawn(async move {
                 let mut reader = BufReader::new(ctrl_recv);
-                let mut buf = String::new();
-                loop {
-                    buf.clear();
-                    match reader.read_line(&mut buf).await {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) if n > MAX_CONTROL_LINE_BYTES => break,
-                        Ok(_) => {}
-                    }
+                while let Ok(Some(buf)) = read_bounded_line(&mut reader, MAX_CONTROL_LINE_BYTES).await {
                     let Ok(msg) = serde_json::from_str::<ServerMsg>(buf.trim()) else { continue };
                     let mut st = status.lock().unwrap();
                     match msg {

@@ -6,8 +6,8 @@ use crate::cert::{build_pairing_url, generate_self_signed, random_token_b64url};
 use crate::jitter::{JitterBuffer, JitterOutput};
 use crate::playout::Playout;
 use crate::protocol::{
-    decode_datagram, AudioDatagram, ClientMsg, Datagram, LinkState, ReceiverStats, ServerMsg,
-    KIND_PONG, MAX_CONTROL_LINE_BYTES, RECEIVER_PORTS,
+    decode_datagram, read_bounded_line, AudioDatagram, ClientMsg, Datagram, LinkState,
+    ReceiverStats, ServerMsg, KIND_PONG, MAX_CONTROL_LINE_BYTES, RECEIVER_PORTS,
 };
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::BufReader;
 use tokio::sync::{mpsc, watch};
 use wtransport::{Endpoint, ServerConfig};
 
@@ -548,14 +548,7 @@ async fn handle_session(
             });
 
             let mut reader = BufReader::new(recv);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line).await {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) if n > MAX_CONTROL_LINE_BYTES => break,
-                    Ok(_) => {}
-                }
+            while let Ok(Some(line)) = read_bounded_line(&mut reader, MAX_CONTROL_LINE_BYTES).await {
                 let Ok(msg) = serde_json::from_str::<ClientMsg>(line.trim()) else { continue };
                 match msg {
                     ClientMsg::Hello { device_id, name, client, version } => {

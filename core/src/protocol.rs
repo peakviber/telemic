@@ -20,6 +20,41 @@ pub const PING_LEN: usize = 14;
 pub const MAX_REDUNDANCY_FRAMES: usize = 4;
 pub const MAX_CONTROL_LINE_BYTES: usize = 4096;
 
+/// Reads a single newline-delimited UTF-8 line capped at `max_bytes` (including `\n`).
+/// Returns `Ok(None)` on EOF or if the line exceeds `max_bytes` without a newline.
+pub async fn read_bounded_line<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> std::io::Result<Option<String>> {
+    use tokio::io::AsyncBufReadExt;
+    let mut buf = Vec::with_capacity(256);
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            return Ok(String::from_utf8(buf).ok());
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            let take = pos + 1;
+            if buf.len() + take > max_bytes {
+                reader.consume(take);
+                return Ok(None);
+            }
+            buf.extend_from_slice(&available[..take]);
+            reader.consume(take);
+            return Ok(String::from_utf8(buf).ok());
+        }
+        let n = available.len();
+        if buf.len() + n > max_bytes {
+            return Ok(None);
+        }
+        buf.extend_from_slice(available);
+        reader.consume(n);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioDatagram {
     pub frame_ms: u8,
