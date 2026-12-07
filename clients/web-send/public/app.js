@@ -552,7 +552,7 @@ async function createQrDetector() {
         const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
         return async (video) => {
           const codes = await detector.detect(video);
-          return codes.length > 0 ? codes[0].rawValue : null;
+          return codes.map((c) => c.rawValue).filter(Boolean);
         };
       }
     } catch {
@@ -566,7 +566,7 @@ async function createQrDetector() {
   return async (video) => {
     const w = video.videoWidth;
     const h = video.videoHeight;
-    if (!w || !h || !ctx) return null;
+    if (!w || !h || !ctx) return [];
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -574,7 +574,7 @@ async function createQrDetector() {
     ctx.drawImage(video, 0, 0, w, h);
     const img = ctx.getImageData(0, 0, w, h);
     const hit = jsQR(img.data, w, h, { inversionAttempts: "dontInvert" });
-    return hit ? hit.data : null;
+    return hit && hit.data ? [hit.data] : [];
   };
 }
 
@@ -654,13 +654,15 @@ async function startQrScanner() {
       if (now - lastScan >= 120 && video.readyState >= video.HAVE_CURRENT_DATA) {
         lastScan = now;
         try {
-          const raw = await detect(video);
+          const values = await detect(video);
           if (st.cancelled) return;
-          if (raw) {
-            const parsed = parsePairingUrl(raw);
-            if (parsed) {
-              applyParsedReceiver(parsed, { updateHash: true });
-              return;
+          if (values.length > 0) {
+            for (const raw of values) {
+              const parsed = parsePairingUrl(raw);
+              if (parsed) {
+                applyParsedReceiver(parsed, { updateHash: true });
+                return;
+              }
             }
             scannerStatusKey = "scannerNotTelemic";
             $("scannerStatus").textContent = t(scannerStatusKey);
