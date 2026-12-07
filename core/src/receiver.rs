@@ -144,7 +144,9 @@ impl PeerState {
             self.last_samples = pcm.len();
             self.stats.frames += 1;
             self.stats.peak = self.stats.peak.max(peak(pcm));
-            self.playout.append(pcm);
+            if !self.muted {
+                self.playout.append(pcm);
+            }
         }
         self.stats.buffer_ms = self.playout.buffered_ms();
         Ok(())
@@ -398,6 +400,9 @@ impl Receiver {
     pub fn set_muted(&self, peer_id: &str, muted: bool) {
         if let Some(p) = self.inner.lock().unwrap().peers.get_mut(peer_id) {
             p.muted = muted;
+            if muted {
+                p.playout.reset();
+            }
         }
     }
 
