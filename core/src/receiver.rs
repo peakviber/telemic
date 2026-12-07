@@ -395,6 +395,9 @@ impl Receiver {
         let mut g = self.inner.lock().unwrap();
         let rname = g.receiver_name.clone();
         if approve {
+            if !g.peers.contains_key(peer_id) {
+                return;
+            }
             let token = random_token_b64url();
             g.approved_tokens.insert(token.clone(), peer_id.to_string());
             let should_activate = g.active_peer_id.is_none();
