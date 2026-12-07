@@ -1,6 +1,6 @@
 ---
 import Article from "../../layouts/Article.astro";
-import { brew, download, os, steps } from "../../site";
+import { brew, download, os, browserSupport, steps } from "../../site";
 ---
 
 <Article
@@ -35,14 +35,14 @@ import { brew, download, os, steps } from "../../site";
         <tr>
           <th scope="row"><a href="/compare/sonobus-blackhole/">SonoBus + BlackHole</a></th>
           <td>SonoBus on both computers, BlackHole on the remote Mac</td>
-          <td>You need stereo or music quality, or the sending computer isn't a Mac</td>
+          <td>You need stereo or music quality, or a non-Mac receiver</td>
           <td>Manual routing and reconnecting, no encryption, and possible echo in remote desktop</td>
         </tr>
         <tr>
           <th scope="row"><a href="/">Telemic</a></th>
-          <td>One app on both Macs</td>
+          <td>Mac app on the remote Mac; Mac app or any supported browser (<code>send.telemic.app</code>) on your device</td>
           <td>You want a microphone for calls and dictation that works with any remote desktop app, or without one</td>
-          <td>Both computers must be Macs ({os}). Voice quality, mono.</td>
+          <td>Receiver must be a Mac ({os}). Voice quality, mono. On iPhone, iOS Safari stops recording when locked or backgrounded.</td>
         </tr>
       </tbody>
     </table>
@@ -50,17 +50,17 @@ import { brew, download, os, steps } from "../../site";
 
   <h2 id="telemic">Set up Telemic</h2>
   <p>
-    Telemic is separate from your remote desktop app. It sends your microphone straight to the remote Mac,
-    where a virtual microphone called Telemic appears. You need no BlackHole and no audio routing.
+    Telemic is separate from your remote desktop app. It sends your microphone straight to the remote Mac over
+    WebTransport/QUIC, where a virtual microphone called Telemic appears. You need no BlackHole and no audio routing.
   </p>
-  <p>Install it on both Macs with <a href={download}>the download</a> or Homebrew:</p>
+  <p>Install it on the remote Mac (and optionally on a sending Mac) with <a href={download}>the download</a> or Homebrew:</p>
   <pre><code>{brew}</code></pre>
   <ol>
     {steps.map(({ title, text }) => <li><strong>{title}.</strong> {text}</li>)}
   </ol>
   <p>
     If the remote Mac has no screen of its own, do its steps through your remote desktop session.
-    You click Allow only once per sender; after that it connects by itself.
+    Browser senders work in {browserSupport} via <code>send.telemic.app</code> with nothing installed on the sending device.
   </p>
 
   <h2 id="choose">Choose the Telemic microphone</h2>
@@ -72,15 +72,17 @@ import { brew, download, os, steps } from "../../site";
 
   <h2 id="network">Which network to use</h2>
   <ul>
-    <li><strong>Same Wi-Fi or Ethernet:</strong> nothing to set up. The sender finds the receiver by itself.</li>
-    <li><strong>Different networks:</strong> put both Macs on <a href="https://tailscale.com">Tailscale</a>. Telemic finds the Macs in your tailnet, and the receiver can be set to accept only tailnet devices.</li>
-    <li><strong>Not found?</strong> Type the receiver's address into the sender. The receiver shows it, ready to copy.</li>
+    <li><strong>Same Wi-Fi or Ethernet:</strong> nothing to set up. Scan the QR code from a browser or pick the receiver in the Mac app.</li>
+    <li><strong>Different networks:</strong> put both devices on <a href="https://tailscale.com">Tailscale</a> (or any VPN/reachable IP). Protocol v2 is network-transparent and works directly over any reachable address.</li>
+    <li><strong>Not found?</strong> Scan the receiver's QR code, copy its pairing link, or type its address directly.</li>
   </ul>
 
   <h2 id="trouble">If it doesn't work</h2>
   <ul>
     <li><strong>No Telemic microphone on the remote Mac:</strong> open Telemic there and click Install driver. It asks for an administrator password.</li>
-    <li><strong>The sender says it is waiting:</strong> click Allow in Telemic on the remote Mac.</li>
+    <li><strong>The sender says it is waiting:</strong> click Allow in Telemic on the remote Mac, or pair using its QR code.</li>
+    <li><strong>Browser can't connect to a local IP:</strong> allow local network access if Chrome prompts for it.</li>
+    <li><strong>iPhone stops sending when locked:</strong> iOS Safari pauses microphone capture when locked or backgrounded; keep Safari open while speaking.</li>
     <li><strong>The app hears nothing:</strong> check that the app uses the Telemic microphone, and that the mic is turned on in the sender.</li>
     <li><strong>You hear yourself:</strong> turn off microphone or "remote call" features in your remote desktop app, so only Telemic carries your voice.</li>
   </ul>
