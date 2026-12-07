@@ -191,6 +191,7 @@ struct Inner {
     pairing_urls: Vec<String>,
     approved_tokens: HashMap<String, String>, // device_token -> device_id
     active_peer_id: Option<String>,
+    stopped: bool,
     peers: HashMap<String, PeerState>,
 }
 
@@ -276,6 +277,7 @@ impl Receiver {
             pairing_urls,
             approved_tokens: config.approved_tokens,
             active_peer_id: None,
+            stopped: false,
             peers: HashMap::new(),
         }));
 
@@ -404,7 +406,7 @@ impl Receiver {
             }
             let token = random_token_b64url();
             g.approved_tokens.insert(token.clone(), peer_id.to_string());
-            let should_activate = g.active_peer_id.is_none();
+            let should_activate = !g.stopped && g.active_peer_id.is_none();
             if let Some(p) = g.peers.get_mut(peer_id) {
                 p.device_token = Some(token);
                 p.state = if should_activate { LinkState::Active } else { LinkState::Standby };
@@ -426,10 +428,9 @@ impl Receiver {
     }
 
     pub fn select(&self, peer_id: Option<&str>) {
-        self.inner
-            .lock()
-            .unwrap()
-            .set_active(peer_id.map(|s| s.to_string()));
+        let mut g = self.inner.lock().unwrap();
+        g.stopped = peer_id.is_none();
+        g.set_active(peer_id.map(|s| s.to_string()));
     }
 
     pub fn set_muted(&self, peer_id: &str, muted: bool) {
@@ -451,9 +452,7 @@ impl Receiver {
         let mut g = self.inner.lock().unwrap();
         let rname = g.receiver_name.clone();
         g.approved_tokens.retain(|_, v| v != peer_id);
-        if g.active_peer_id.as_deref() == Some(peer_id) {
-            g.active_peer_id = None;
-        }
+        let was_active = g.active_peer_id.as_deref() == Some(peer_id);
         if let Some(p) = g.peers.get_mut(peer_id) {
             p.device_token = None;
             p.state = LinkState::Denied;
@@ -464,6 +463,17 @@ impl Receiver {
                     c.close(0u32.into(), b"forgotten");
                 });
             }
+        }
+        if was_active {
+            let next = if g.stopped {
+                None
+            } else {
+                g.peers
+                    .values()
+                    .find(|p| p.id != peer_id && p.state == LinkState::Standby)
+                    .map(|p| p.id.clone())
+            };
+            g.set_active(next);
         }
     }
 
@@ -609,8 +619,20 @@ async fn handle_session(
                 return Ok(());
             }
         }
+        let should_activate = match &auth {
+            AuthMode::PairingToken | AuthMode::DeviceToken { .. } => {
+                !g.stopped && g.active_peer_id.is_none()
+            }
+            AuthMode::PairRequest => false,
+        };
         let initial_state = match &auth {
-            AuthMode::PairingToken | AuthMode::DeviceToken { .. } => LinkState::Active,
+            AuthMode::PairingToken | AuthMode::DeviceToken { .. } => {
+                if should_activate {
+                    LinkState::Active
+                } else {
+                    LinkState::Standby
+                }
+            }
             AuthMode::PairRequest => LinkState::Pending,
         };
         let mut peer = PeerState::new(
@@ -639,7 +661,7 @@ async fn handle_session(
         peer.control_tx = Some(ctrl_tx.clone());
         peer.conn = Some(conn.clone());
         g.peers.insert(default_id.clone(), peer);
-        if initial_state == LinkState::Active {
+        if should_activate {
             g.set_active(Some(default_id.clone()));
         }
     }
@@ -797,11 +819,14 @@ async fn handle_session(
     if g.peers.get(&pid).map(|p| p.session_id) == Some(session_id) {
         g.peers.remove(&pid);
         if g.active_peer_id.as_deref() == Some(pid.as_str()) {
-            let next = g
-                .peers
-                .values()
-                .find(|p| p.state == LinkState::Standby)
-                .map(|p| p.id.clone());
+            let next = if g.stopped {
+                None
+            } else {
+                g.peers
+                    .values()
+                    .find(|p| p.state == LinkState::Standby)
+                    .map(|p| p.id.clone())
+            };
             g.set_active(next);
         }
     }

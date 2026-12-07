@@ -198,8 +198,9 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
                 let portLabel = preferredPort.map(String.init) ?? "\(Audio.defaultPort)"
                 bindError = L("端口 \(portLabel) 无法监听", "Can't listen on port \(portLabel)")
                 Log.info("receiver start failed on port \(portLabel)")
-            } else {
+            } else if let h = handle {
                 bindError = nil
+                if stopped { telemic_receiver_select(h, nil) }
                 pollCore()
                 if let c = lastCore {
                     Log.info("receiver listening on UDP \(c.port) (Protocol v2)")
