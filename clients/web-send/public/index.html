@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Telemic · Send</title>
+<link rel="icon" href="https://telemic.app/favicon.ico">
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: #111;
+    --muted: #666;
+    --bg: #fafafa;
+    --card: #fff;
+    --line: #e4e4e4;
+    --accent: #e5484d;
+    --ok: #1f8b4c;
+    --warn: #b26a00;
+    --warn-bg: #fff8eb;
+    --warn-line: #f0d49c;
+    --err-bg: #fff1f1;
+    --err-line: #f3c2c4;
+    --badge-bg: #f1f1f1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #eee;
+      --muted: #999;
+      --bg: #111;
+      --card: #1b1b1b;
+      --line: #2c2c2c;
+      --ok: #3cc172;
+      --warn: #f0b44c;
+      --warn-bg: #2a2110;
+      --warn-line: #523e18;
+      --err-bg: #2c1516;
+      --err-line: #5c2528;
+      --badge-bg: #262626;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  main { max-width: 460px; margin: 0 auto; padding: 24px 18px 40px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0; font-size: 13.5px; }
+  .lang-btn {
+    flex-shrink: 0;
+    padding: 6px 10px;
+    font: 13px/1 inherit;
+    font-weight: 500;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .banner {
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    font-size: 13.5px;
+    border: 1px solid var(--warn-line);
+    background: var(--warn-bg);
+  }
+  .banner.err {
+    border-color: var(--err-line);
+    background: var(--err-bg);
+  }
+  .banner strong { display: block; margin-bottom: 4px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .target-name { font-size: 16px; font-weight: 600; word-break: break-word; }
+  .target-addr { font: 12.5px ui-monospace, Menlo, monospace; word-break: break-all; color: var(--muted); margin-top: 2px; }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.active { color: var(--ok); }
+  .badge.pending, .badge.standby, .badge.reconnecting { color: var(--warn); }
+  .badge.denied, .badge.error { color: var(--accent); }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-link {
+    padding: 5px 10px;
+    font: 13px/1.2 inherit;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  button#go {
+    width: 100%;
+    padding: 15px;
+    font-size: 17px;
+    font-weight: 600;
+    border: 0;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+  }
+  button#go.on { background: #333; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .meter { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 14px; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 60ms linear; }
+  #status { margin-top: 10px; font-size: 13.5px; min-height: 1.4em; color: var(--muted); }
+  #status.ok { color: var(--ok); }
+  #status.warn { color: var(--warn); }
+  #status.err { color: var(--accent); }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin: 0; font-size: 13.5px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+  label.setting {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    padding: 5px 0;
+  }
+  label.setting input[type="text"],
+  label.setting select {
+    font: 14px inherit;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+  }
+  label.setting input[type="text"] { width: 190px; }
+  textarea {
+    width: 100%;
+    margin-top: 8px;
+    font: 13px ui-monospace, Menlo, monospace;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+    resize: vertical;
+  }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+  .tips { font-size: 12.5px; color: var(--muted); margin: 0; padding-left: 18px; }
+  .tips li { margin: 4px 0; }
+  .hidden { display: none; }
+  a { color: inherit; }
+  footer { margin-top: 16px; font-size: 12.5px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Telemic · Send</h1>
+      <p class="sub" data-i18n="subtitle"></p>
+    </div>
+    <button type="button" class="lang-btn" id="langToggle" aria-label="Switch language">中文</button>
+  </header>
+
+  <div class="banner err hidden" id="unsupportedBanner">
+    <strong data-i18n="unsupportedTitle"></strong>
+    <div id="unsupportedDetail"></div>
+  </div>
+
+  <div class="banner hidden" id="iosBanner">
+    <strong data-i18n="iosTitle"></strong>
+    <div data-i18n="iosBody"></div>
+  </div>
+
+  <div class="card" id="pairCard">
+    <div id="pairText" data-i18n="pairPrompt"></div>
+    <textarea id="link" rows="3" placeholder="https://send.telemic.app/#a=…&amp;t=…&amp;h=…"></textarea>
+    <div class="hint hidden" id="pairError"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <div class="target-name" id="targetName"></div>
+        <div class="target-addr" id="targetAddr"></div>
+      </div>
+      <span class="badge" id="stateBadge"></span>
+    </div>
+    <div class="actions" id="targetActions">
+      <button type="button" class="btn-link" id="switchBtn" data-i18n="switchReceiver"></button>
+      <button type="button" class="btn-link" id="clearBtn" data-i18n="clearReceiver"></button>
+    </div>
+    <div style="margin-top: 14px">
+      <button type="button" id="go" disabled></button>
+    </div>
+    <div class="meter"><i id="level"></i></div>
+    <div id="status"></div>
+    <div class="hint hidden" id="lnaHint" data-i18n="lnaHint"></div>
+  </div>
+
+  <div class="card">
+    <label class="setting">
+      <span data-i18n="deviceName"></span>
+      <input type="text" id="deviceName" maxlength="64" autocomplete="off">
+    </label>
+    <label class="setting">
+      <span data-i18n="frameSize"></span>
+      <select id="frame">
+        <option value="20">20 ms</option>
+        <option value="10">10 ms</option>
+      </select>
+    </label>
+    <label class="setting">
+      <span data-i18n="noiseSuppression"></span>
+      <input type="checkbox" id="ns">
+    </label>
+    <label class="setting">
+      <span data-i18n="autoGain"></span>
+      <input type="checkbox" id="agc">
+    </label>
+  </div>
+
+  <div class="card">
+    <dl>
+      <dt data-i18n="statRtt"></dt><dd id="rtt">–</dd>
+      <dt data-i18n="statQuicRtt"></dt><dd id="qrtt">–</dd>
+      <dt data-i18n="statSent"></dt><dd id="sent">–</dd>
+      <dt data-i18n="statReceived"></dt><dd id="rpk">–</dd>
+      <dt data-i18n="statRecovered"></dt><dd id="rrec">–</dd>
+      <dt data-i18n="statConcealed"></dt><dd id="rcon">–</dd>
+      <dt data-i18n="statLate"></dt><dd id="rlate">–</dd>
+      <dt data-i18n="statJitter"></dt><dd id="rjit">–</dd>
+      <dt data-i18n="statEncoder"></dt><dd id="enc">–</dd>
+    </dl>
+  </div>
+
+  <div class="card">
+    <ul class="tips">
+      <li data-i18n="tipLna"></li>
+      <li data-i18n="tipIos"></li>
+      <li data-i18n="tipDirect"></li>
+    </ul>
+  </div>
+
+  <footer>
+    <a href="https://telemic.app">telemic.app</a>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
