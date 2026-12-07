@@ -186,7 +186,9 @@ struct Inner {
     receiver_name: String,
     page_url: String,
     port: u16,
+    cert_hash: [u8; 32],
     cert_hash_b64url: String,
+    ips: Vec<std::net::IpAddr>,
     pairing_token: String,
     pairing_urls: Vec<String>,
     approved_tokens: HashMap<String, String>, // device_token -> device_id
@@ -272,7 +274,9 @@ impl Receiver {
             receiver_name: config.receiver_name,
             page_url: config.page_url,
             port,
+            cert_hash: gen.cert_hash,
             cert_hash_b64url: gen.cert_hash_b64url,
+            ips: gen.ips,
             pairing_token,
             pairing_urls,
             approved_tokens: config.approved_tokens,
@@ -333,6 +337,11 @@ impl Receiver {
                     CERT_RENEWAL_INTERVAL,
                 );
                 renew.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                let mut ip_refresh = tokio::time::interval_at(
+                    tokio::time::Instant::now() + Duration::from_secs(5),
+                    Duration::from_secs(5),
+                );
+                ip_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
                     tokio::select! {
                         incoming = endpoint.accept() => {
@@ -341,6 +350,21 @@ impl Receiver {
                             tokio::spawn(async move {
                                 let _ = handle_session(incoming, inner, rx).await;
                             });
+                        }
+                        _ = ip_refresh.tick() => {
+                            let current_ips = crate::cert::local_ips();
+                            let mut g = inner.lock().unwrap();
+                            if g.ips != current_ips {
+                                g.ips = current_ips;
+                                g.pairing_urls = build_all_pairing_urls(
+                                    &g.page_url,
+                                    &g.ips,
+                                    port,
+                                    &g.pairing_token,
+                                    g.cert_hash,
+                                    &g.receiver_name,
+                                );
+                            }
                         }
                         _ = renew.tick() => {
                             if let Ok(new_gen) = generate_self_signed() {
@@ -351,13 +375,15 @@ impl Receiver {
                                     .build();
                                 if endpoint.reload_config(new_cfg, false).is_ok() {
                                     let mut g = inner.lock().unwrap();
+                                    g.cert_hash = new_gen.cert_hash;
                                     g.cert_hash_b64url = new_gen.cert_hash_b64url;
+                                    g.ips = new_gen.ips;
                                     g.pairing_urls = build_all_pairing_urls(
                                         &g.page_url,
-                                        &new_gen.ips,
+                                        &g.ips,
                                         port,
                                         &g.pairing_token,
-                                        new_gen.cert_hash,
+                                        g.cert_hash,
                                         &g.receiver_name,
                                     );
                                 }
