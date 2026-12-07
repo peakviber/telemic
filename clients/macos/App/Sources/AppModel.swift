@@ -27,12 +27,12 @@ final class AppModel {
     var loginError: String?
     var inputs: [(uid: String, name: String)] = []
     var copiedLink = false
-    var copiedAddress = false
     var diagnosticsCopied = false
     var telemicIsDefault = false
     var manualAddress = ""
     var manualError = false
     var showQR = false
+    var selectedPairingIndex = 0
     var v2NoticePending = ProtocolV2Migration.noticePending
     private(set) var hearingAudio = false
 
@@ -178,26 +178,44 @@ final class AppModel {
 
     // MARK: Receiver
 
-    var primaryPairingURL: String? { receiver.primaryPairingURL }
+    struct PairingOption: Identifiable, Equatable {
+        let id: String
+        let label: String
+        let url: String
+        let addr: String
+    }
+
+    var pairingOptions: [PairingOption] {
+        let all: [PairingOption] = receiver.pairingURLs.compactMap { url in
+            guard let target = PairingTarget.parse(url) else { return nil }
+            let host = target.host
+            let isTailnet = host.hasPrefix("100.") || host.lowercased().hasPrefix("fd7a:115c:")
+            let isLoopback = host == "127.0.0.1" || host == "::1" || host == "localhost"
+            let label = isTailnet ? "Tailnet" : (isLoopback ? "Local" : "LAN")
+            return PairingOption(id: url, label: label, url: url, addr: target.addr)
+        }
+        let nonLoopback = all.filter { $0.label != "Local" }
+        return nonLoopback.isEmpty ? all : nonLoopback
+    }
+
+    var selectedPairingOption: PairingOption? {
+        let opts = pairingOptions
+        guard !opts.isEmpty else { return nil }
+        return opts[min(selectedPairingIndex, opts.count - 1)]
+    }
+
+    var activePairingURL: String? { selectedPairingOption?.url ?? receiver.primaryPairingURL }
 
     var receiverAddress: String {
-        let host = Tailnet.ownIPv4() ?? Tailnet.lanIPv4() ?? "127.0.0.1"
-        return "\(host):\(receiver.port)"
+        selectedPairingOption?.addr ?? "\(Tailnet.ownIPv4() ?? Tailnet.lanIPv4() ?? "127.0.0.1"):\(receiver.port)"
     }
 
     func copyPairingLink() {
-        guard let url = primaryPairingURL else { return }
+        guard let url = activePairingURL else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url, forType: .string)
         copiedLink = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.copiedLink = false }
-    }
-
-    func copyAddress() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(receiverAddress, forType: .string)
-        copiedAddress = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.copiedAddress = false }
     }
 
     func decide(_ id: String, approve: Bool) {
@@ -426,7 +444,7 @@ final class AppModel {
         switch role {
         case .receive:
             k += ["\(driver)", "\(driverBusy)", driverError ?? "-", receiver.error ?? "-", "\(telemicIsDefault)",
-                  receiver.selected ?? "-", "\(showQR)", receiver.primaryPairingURL ?? "-"]
+                  receiver.selected ?? "-", "\(showQR)", "\(selectedPairingIndex)", activePairingURL ?? "-"]
             k += receiver.peers.map { "\($0.id)|\($0.online)|\($0.approved)|\($0.version)" }
         case .send:
             k += [sender.target?.addr ?? "-", "\(sender.link)", sender.deniedBy ?? "-",

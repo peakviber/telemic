@@ -433,9 +433,10 @@ struct PairingSection: View {
     private var qrVisible: Bool { alwaysShowQR || model.showQR }
 
     var body: some View {
+        let options = model.pairingOptions
         VStack(alignment: .leading, spacing: 8) {
             Divider()
-            if let url = model.primaryPairingURL {
+            if let url = model.activePairingURL {
                 if qrVisible, let image = QRCode.image(for: url) {
                     VStack(spacing: 6) {
                         Image(nsImage: image)
@@ -474,12 +475,33 @@ struct PairingSection: View {
                         .help(model.showQR ? L("隐藏二维码", "Hide QR code") : L("显示二维码", "Show QR code"))
                     }
                     Spacer()
-                    CopyableAddress()
+                    if options.count > 1, let current = model.selectedPairingOption {
+                        Menu {
+                            ForEach(Array(options.enumerated()), id: \.element.id) { idx, opt in
+                                Button {
+                                    model.selectedPairingIndex = idx
+                                } label: {
+                                    Text("\(opt.label) · \(opt.addr)")
+                                }
+                            }
+                        } label: {
+                            Text(current.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help(L("切换配对网络地址（Tailnet / 局域网）", "Switch pairing network address (Tailnet / LAN)"))
+                    } else {
+                        Text(model.receiverAddress)
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 HStack(spacing: 4) {
                     Text(L("本机地址", "This Mac")).font(.caption).foregroundStyle(.secondary)
-                    CopyableAddress()
+                    Text(model.receiverAddress).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
                     Spacer()
                 }
             }
@@ -499,33 +521,6 @@ enum QRCode {
               let cg = context.createCGImage(output, from: output.extent)
         else { return nil }
         return NSImage(cgImage: cg, size: output.extent.size)
-    }
-}
-
-/// The address; click anywhere on it to copy.
-struct CopyableAddress: View {
-    @Environment(AppModel.self) private var model
-    @State private var hovering = false
-
-    var body: some View {
-        Button {
-            model.copyAddress()
-        } label: {
-            HStack(spacing: 4) {
-                Text(model.receiverAddress).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
-                SwapSymbol(model.copiedAddress ? "checkmark" : "doc.on.doc", among: ["doc.on.doc", "checkmark"])
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .opacity(hovering || model.copiedAddress ? 1 : 0)
-            }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(model.copiedAddress ? L("已复制", "Copied") : L("点击复制地址", "Click to copy address"))
     }
 }
 
@@ -818,8 +813,8 @@ struct ReceiverPicker: View {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(L("粘贴接收端的配对链接，或输入地址：",
-                       "Paste the receiver's pairing link, or enter an address:"))
+                Text(L("粘贴接收端的配对链接（或 TLS 域名地址）：",
+                       "Paste the receiver's pairing link (or a TLS domain address):"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
