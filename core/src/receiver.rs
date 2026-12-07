@@ -753,7 +753,7 @@ async fn handle_session(
                         let pid = peer_id.lock().unwrap().clone();
                         let mut g = inner.lock().unwrap();
                         if let Some(peer) = g.peers.get_mut(&pid) {
-                            if peer.state == LinkState::Active {
+                            if peer.session_id == session_id && peer.state == LinkState::Active {
                                 let _ = peer.on_audio(&a);
                             }
                         }
@@ -769,6 +769,9 @@ async fn handle_session(
                 let rtt = conn.rtt().as_secs_f64() * 1000.0;
                 let mut g = inner.lock().unwrap();
                 if let Some(peer) = g.peers.get_mut(&pid) {
+                    if peer.session_id != session_id {
+                        continue;
+                    }
                     peer.stats.quic_rtt_ms = (rtt * 10.0).round() / 10.0;
                     peer.stats.buffer_ms = (peer.playout.buffered_ms() * 10.0).round() / 10.0;
                     peer.stats.jitter_ms = (peer.stats.jitter_ms * 10.0).round() / 10.0;
