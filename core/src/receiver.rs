@@ -647,7 +647,9 @@ async fn handle_session(
         }
         let should_activate = match &auth {
             AuthMode::PairingToken | AuthMode::DeviceToken { .. } => {
-                !g.stopped && g.active_peer_id.is_none()
+                !g.stopped
+                    && (g.active_peer_id.is_none()
+                        || g.active_peer_id.as_deref() == Some(default_id.as_str()))
             }
             AuthMode::PairRequest => false,
         };
