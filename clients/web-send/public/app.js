@@ -424,14 +424,18 @@ function resetStats() {
 
 function applyParsedReceiver(parsed, { updateHash = true } = {}) {
   const prev = target;
-  const sameAddr = prev && prev.addr === parsed.addr;
+  const samePairing =
+    prev &&
+    prev.addr === parsed.addr &&
+    prev.certHashB64Url === parsed.certHashB64Url &&
+    prev.token === parsed.token;
   target = {
     addr: parsed.addr,
     token: parsed.token,
     certHashB64Url: parsed.certHashB64Url,
     certHash: parsed.certHash,
-    name: parsed.name || (sameAddr ? prev.name : null),
-    deviceToken: sameAddr ? prev.deviceToken : null,
+    name: parsed.name || (samePairing ? prev.name : null),
+    deviceToken: samePairing ? prev.deviceToken : null,
   };
   saveReceiver(target);
   showPairCard = false;
