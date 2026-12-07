@@ -92,22 +92,33 @@ impl Sender {
 
         {
             let status = status.clone();
+            let shutdown_ctrl = shutdown_tx.clone();
             tokio::spawn(async move {
                 let mut reader = BufReader::new(ctrl_recv);
                 while let Ok(Some(buf)) = read_bounded_line(&mut reader, MAX_CONTROL_LINE_BYTES).await {
                     let Ok(msg) = serde_json::from_str::<ServerMsg>(buf.trim()) else { continue };
-                    let mut st = status.lock().unwrap();
-                    match msg {
-                        ServerMsg::Status { state, receiver_name, device_token, .. } => {
-                            st.link_state = Some(state);
-                            st.receiver_name = Some(receiver_name);
-                            if device_token.is_some() {
-                                st.device_token = device_token;
+                    let mut should_close = false;
+                    {
+                        let mut st = status.lock().unwrap();
+                        match msg {
+                            ServerMsg::Status { state, receiver_name, device_token, .. } => {
+                                st.link_state = Some(state);
+                                st.receiver_name = Some(receiver_name);
+                                if device_token.is_some() {
+                                    st.device_token = device_token;
+                                }
+                                if state == LinkState::Denied {
+                                    should_close = true;
+                                }
+                            }
+                            ServerMsg::Stats(s) => {
+                                st.remote_stats = Some(s);
                             }
                         }
-                        ServerMsg::Stats(s) => {
-                            st.remote_stats = Some(s);
-                        }
+                    }
+                    if should_close {
+                        let _ = shutdown_ctrl.send(true);
+                        break;
                     }
                 }
             });

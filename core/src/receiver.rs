@@ -87,6 +87,7 @@ struct PeerState {
     last_arrival: Option<Instant>,
     stats: ReceiverStats,
     control_tx: Option<mpsc::UnboundedSender<ServerMsg>>,
+    conn: Option<wtransport::Connection>,
 }
 
 impl PeerState {
@@ -107,6 +108,7 @@ impl PeerState {
             last_arrival: None,
             stats: ReceiverStats::default(),
             control_tx: None,
+            conn: None,
         })
     }
 
@@ -226,6 +228,7 @@ impl Inner {
 pub struct Receiver {
     inner: Arc<Mutex<Inner>>,
     shutdown_tx: watch::Sender<bool>,
+    rt: tokio::runtime::Handle,
 }
 
 impl Receiver {
@@ -335,7 +338,11 @@ impl Receiver {
             });
         }
 
-        Ok(Self { inner, shutdown_tx })
+        Ok(Self {
+            inner,
+            shutdown_tx,
+            rt: tokio::runtime::Handle::current(),
+        })
     }
 
     pub fn snapshot(&self) -> ReceiverSnapshot {
@@ -372,6 +379,12 @@ impl Receiver {
         } else if let Some(p) = g.peers.get_mut(peer_id) {
             p.state = LinkState::Denied;
             Inner::send_status(&rname, p);
+            if let Some(c) = p.conn.clone() {
+                self.rt.spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    c.close(0u32.into(), b"denied");
+                });
+            }
         }
     }
 
@@ -405,6 +418,12 @@ impl Receiver {
             p.device_token = None;
             p.state = LinkState::Denied;
             Inner::send_status(&rname, p);
+            if let Some(c) = p.conn.clone() {
+                self.rt.spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    c.close(0u32.into(), b"forgotten");
+                });
+            }
         }
     }
 
@@ -534,11 +553,16 @@ async fn handle_session(
                 peer.device_token = Some(dt);
             }
             AuthMode::DeviceToken { token, .. } => {
+                if !g.approved_tokens.contains_key(token) {
+                    conn.close(0u32.into(), b"revoked");
+                    return Ok(());
+                }
                 peer.device_token = Some(token.clone());
             }
             AuthMode::PairRequest => {}
         }
         peer.control_tx = Some(ctrl_tx.clone());
+        peer.conn = Some(conn.clone());
         g.peers.insert(default_id.clone(), peer);
         if initial_state == LinkState::Active {
             g.set_active(Some(default_id.clone()));
@@ -553,13 +577,23 @@ async fn handle_session(
         let auth_approved = !matches!(auth, AuthMode::PairRequest);
         tokio::spawn(async move {
             let Ok((mut send, recv)) = conn_bi.accept_bi().await else { return };
+            let conn_writer = conn_bi.clone();
             let writer = tokio::spawn(async move {
                 while let Some(msg) = ctrl_rx.recv().await {
+                    let is_denied = matches!(
+                        msg,
+                        ServerMsg::Status { state: LinkState::Denied, .. }
+                    );
                     if let Ok(mut line) = serde_json::to_string(&msg) {
                         line.push('\n');
                         if send.write_all(line.as_bytes()).await.is_err() {
                             break;
                         }
+                    }
+                    if is_denied {
+                        let _ = send.finish().await;
+                        conn_writer.close(0u32.into(), b"denied");
+                        break;
                     }
                 }
             });
@@ -584,9 +618,14 @@ async fn handle_session(
                             peer.name = name.chars().take(64).collect();
                             peer.client = client;
                             peer.version = version;
-                            if auth_approved {
+                            if auth_approved && peer.state != LinkState::Denied {
                                 if let Some(dt) = &peer.device_token {
-                                    g.approved_tokens.insert(dt.clone(), new_id.clone());
+                                    if g.approved_tokens.contains_key(dt) {
+                                        g.approved_tokens.insert(dt.clone(), new_id.clone());
+                                    } else {
+                                        peer.device_token = None;
+                                        peer.state = LinkState::Denied;
+                                    }
                                 }
                             }
                             g.peers.insert(new_id.clone(), peer);
