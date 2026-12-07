@@ -1,9 +1,12 @@
-# Pull request check for the macOS app: builds it (ad hoc signed) and runs test.sh.
-# Runs only when a PR touches macos/ (or this file). The website needs no check here:
-# Cloudflare builds a preview for every push.
+# Pull request checks for Telemic:
+#   App      — macOS app + driver (builds ad-hoc signed, runs test.sh)
+#   Core     — Rust core (core/) and CLI (clients/cli/) tests
+#   Web Send — browser sender (clients/web-send/) protocol & unit tests
+#
+# The marketing site (website/) needs no check here: Cloudflare builds a preview for every push.
 #
 # "App" is meant to be a required status check on main. The workflow itself runs on every PR
-# so that the check always reports: a PR that doesn't touch the app gets "App" marked
+# so that each check always reports: a PR that doesn't touch a component gets its job marked
 # skipped, which counts as passing, instead of a check that never arrives and blocks the merge.
 #
 # Safe for pull requests from forks: plain pull_request trigger, read-only token, no secrets.
@@ -27,20 +30,33 @@ jobs:
     timeout-minutes: 5
     outputs:
       app: ${{ steps.diff.outputs.app }}
+      core: ${{ steps.diff.outputs.core }}
+      web_send: ${{ steps.diff.outputs.web_send }}
     steps:
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          if [ -z "$PR" ]; then echo "app=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$PR" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "core=true" >> "$GITHUB_OUTPUT"
+            echo "web_send=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           FILES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename')
           echo "$FILES"
-          if echo "$FILES" | grep -qE '^(macos/|\.github/workflows/ci\.yml$)'; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "app=false" >> "$GITHUB_OUTPUT"
-          fi
+          check() {
+            local key="$1" re="$2"
+            if echo "$FILES" | grep -qE "$re"; then
+              echo "$key=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$key=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          check app '^(clients/macos/|core/|\.github/workflows/ci\.yml$)'
+          check core '^(core/|clients/cli/|docs/vectors/|\.github/workflows/ci\.yml$)'
+          check web_send '^(clients/web-send/|docs/vectors/|\.github/workflows/ci\.yml$)'
 
   app:
     name: App
@@ -50,7 +66,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: macos
+        working-directory: clients/macos
     steps:
       - uses: actions/checkout@v5
         with:
@@ -70,3 +86,49 @@ jobs:
 
       - name: Test
         run: ./test.sh
+
+  core:
+    name: Core
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Test core and cli
+        run: |
+          if [ ! -f core/Cargo.toml ]; then
+            echo "core/Cargo.toml not present yet; skipping."
+            exit 0
+          fi
+          cargo test --manifest-path core/Cargo.toml
+          if [ -f clients/cli/Cargo.toml ]; then
+            cargo test --manifest-path clients/cli/Cargo.toml
+          fi
+
+  web_send:
+    name: Web Send
+    needs: changes
+    if: needs.changes.outputs.web_send == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Test web-send
+        run: |
+          if [ ! -f clients/web-send/package.json ]; then
+            echo "clients/web-send/package.json not present yet; skipping."
+            exit 0
+          fi
+          cd clients/web-send
+          npm test

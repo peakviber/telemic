@@ -50,12 +50,12 @@ microphone                              apps (Zoom, dictation, ...)
 
 | | |
 |---|---|
-| Audio | 48 kHz mono, Opus at 32 kbit/s in 20 ms frames ([Opus.swift](macos/App/Sources/Opus.swift)) |
-| Transport | UDP over IPv4, port 47810; each packet repeats the two previous frames to cover packet loss ([Protocol.swift](macos/App/Sources/Protocol.swift)) |
-| Encryption | X25519 key agreement, HKDF-SHA256, ChaCha20-Poly1305; the receiver accepts only public keys you allowed ([Protocol.swift](macos/App/Sources/Protocol.swift)) |
-| Discovery | Tailscale's local API for the tailnet, UDP broadcast on the local network, or an address you type ([Tailnet.swift](macos/App/Sources/Tailnet.swift), [Sender.swift](macos/App/Sources/Sender.swift)) |
-| Virtual microphone | An input-only Core Audio HAL plug-in. Nothing is played on the receiver, so remote desktop apps can't echo your voice back ([TelemicDriver.c](macos/Driver/TelemicDriver.c)) |
-| Reconnecting | Automatic after sleep, a network change or a restart of either side ([Sender.swift](macos/App/Sources/Sender.swift)) |
+| Audio | 48 kHz mono, Opus at 32 kbit/s in 20 ms frames ([Opus.swift](clients/macos/App/Sources/Opus.swift)) |
+| Transport | UDP over IPv4, port 47810; each packet repeats the two previous frames to cover packet loss ([Protocol.swift](clients/macos/App/Sources/Protocol.swift)) |
+| Encryption | X25519 key agreement, HKDF-SHA256, ChaCha20-Poly1305; the receiver accepts only public keys you allowed ([Protocol.swift](clients/macos/App/Sources/Protocol.swift)) |
+| Discovery | Tailscale's local API for the tailnet, UDP broadcast on the local network, or an address you type ([Tailnet.swift](clients/macos/App/Sources/Tailnet.swift), [Sender.swift](clients/macos/App/Sources/Sender.swift)) |
+| Virtual microphone | An input-only Core Audio HAL plug-in. Nothing is played on the receiver, so remote desktop apps can't echo your voice back ([TelemicDriver.c](clients/macos/Driver/TelemicDriver.c)) |
+| Reconnecting | Automatic after sleep, a network change or a restart of either side ([Sender.swift](clients/macos/App/Sources/Sender.swift)) |
 
 More detail: [How Telemic works](https://telemic.app/how-it-works/).
 

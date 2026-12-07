@@ -1,0 +1,104 @@
+{
+  "version": 2,
+  "audio_datagrams": [
+    {
+      "name": "single_20ms_frame_seq_0",
+      "frame_ms": 20,
+      "seq": 0,
+      "timestamp_ms": 1000,
+      "frames_hex": [
+        "fc010203"
+      ],
+      "datagram_hex": "0201140100000000000003e80004fc010203"
+    },
+    {
+      "name": "redundant_3_frames_10ms",
+      "frame_ms": 10,
+      "seq": 42,
+      "timestamp_ms": 123456,
+      "frames_hex": [
+        "aabbccdd",
+        "112233",
+        "99"
+      ],
+      "datagram_hex": "02010a030000002a0001e2400004aabbccdd0003112233000199"
+    },
+    {
+      "name": "seq_wraparound_u32_max",
+      "frame_ms": 20,
+      "seq": 4294967295,
+      "timestamp_ms": 4294967295,
+      "frames_hex": [
+        "deadbeef",
+        "cafebabe"
+      ],
+      "datagram_hex": "02011402ffffffffffffffff0004deadbeef0004cafebabe"
+    }
+  ],
+  "invalid_datagrams": [
+    {
+      "name": "empty",
+      "datagram_hex": ""
+    },
+    {
+      "name": "wrong_version",
+      "datagram_hex": "0101140100000000000000000001aa"
+    },
+    {
+      "name": "unknown_kind",
+      "datagram_hex": "02ff0000"
+    },
+    {
+      "name": "audio_truncated_header",
+      "datagram_hex": "020114010000"
+    },
+    {
+      "name": "audio_zero_count",
+      "datagram_hex": "020114000000000000000000"
+    },
+    {
+      "name": "audio_zero_len_frame",
+      "datagram_hex": "02011401000000010000000a0000"
+    },
+    {
+      "name": "audio_truncated_payload",
+      "datagram_hex": "02011401000000010000000a0004aabb"
+    },
+    {
+      "name": "ping_short",
+      "datagram_hex": "020200000001"
+    }
+  ],
+  "ping_pong": [
+    {
+      "name": "basic_ping_pong",
+      "ping_id": 7,
+      "sent_us": 1234567890123456,
+      "ping_hex": "020200000007000462d53c8abac0",
+      "pong_hex": "020300000007000462d53c8abac0"
+    }
+  ],
+  "pairing_urls": [
+    {
+      "name": "Mac Studio",
+      "url": "https://send.telemic.app/#a=100.98.70.33:47810&t=M7DFGcYahX9Hw16_bRNm6A&h=MR0wKDiAx-0ZZcrFCCEoGu4RGZmODDMbKDCFoC2-_zE&n=Mac%20Studio",
+      "addr": "100.98.70.33:47810",
+      "token": "M7DFGcYahX9Hw16_bRNm6A",
+      "cert_hash_b64url": "MR0wKDiAx-0ZZcrFCCEoGu4RGZmODDMbKDCFoC2-_zE"
+    },
+    {
+      "name": null,
+      "url": "https://send.telemic.app/#a=[fd7a:115c:a1e0::1]:47810&t=AAAAAAAAAAAAAAAAAAAAAA&h=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "addr": "[fd7a:115c:a1e0::1]:47810",
+      "token": "AAAAAAAAAAAAAAAAAAAAAA",
+      "cert_hash_b64url": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+    },
+    {
+      "name": null,
+      "url": "https://send.telemic.app/#a=mac-studio.tail1234.ts.net:47810&t=M7DFGcYahX9Hw16_bRNm6A",
+      "addr": "mac-studio.tail1234.ts.net:47810",
+      "token": "M7DFGcYahX9Hw16_bRNm6A",
+      "cert_hash_b64url": null
+    }
+  ]
+}

@@ -3,8 +3,8 @@
 // Text (OG card, menu bar question mark) uses Inter from brand/fonts (SIL Open Font License).
 //
 // Writes:
-//   macos/App/Resources/AppIcon.icns                 app icon, all sizes
-//   macos/App/Resources/MenuBar/*.png (+ @2x)        menu bar template images, one per state
+//   clients/macos/App/Resources/AppIcon.icns                 app icon, all sizes
+//   clients/macos/App/Resources/MenuBar/*.png (+ @2x)        menu bar template images, one per state
 //   brand/logo.png                                   README logo (512 px, app-icon look)
 //   brand/menubar-preview.png                        every menu bar state, dark and light
 //   brand/web/favicon.svg, favicon.ico, favicon-32.png, icon-512.png, apple-touch-icon.png
@@ -92,10 +92,10 @@ for base in [16, 32, 128, 256, 512] {
 }
 let iconutil = Process()
 iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-iconutil.arguments = ["-c", "icns", iconset.path, "-o", path("macos/App/Resources/AppIcon.icns").path]
+iconutil.arguments = ["-c", "icns", iconset.path, "-o", path("clients/macos/App/Resources/AppIcon.icns").path]
 try! iconutil.run(); iconutil.waitUntilExit()
 guard iconutil.terminationStatus == 0 else { fatalError("iconutil failed") }
-print("  macos/App/Resources/AppIcon.icns")
+print("  clients/macos/App/Resources/AppIcon.icns")
 
 // MARK: README logo
 
@@ -203,7 +203,7 @@ func menuIcon(_ name: String, _ draw: @escaping (CGContext, NSRect) -> Void) {
             let rect = NSRect(x: 0, y: 0, width: w, height: h)
             ctx.saveGState(); draw(ctx, rect); ctx.restoreGState()
         }
-        write(data, "macos/App/Resources/MenuBar/\(name)\(scale == 1 ? "" : "@2x").png")
+        write(data, "clients/macos/App/Resources/MenuBar/\(name)\(scale == 1 ? "" : "@2x").png")
     }
 }
 /// Runs `body` with the context in master units (y down), so badges line up with the glyph.
@@ -285,7 +285,7 @@ write(bitmap(Int(cell.width) * states.count * 4, Int(cell.height) * 2 * 4) { ctx
         let y = CGFloat(row) * cell.height
         bg.setFill(); NSRect(x: 0, y: y, width: cell.width * CGFloat(states.count), height: cell.height).fill()
         for (i, name) in states.enumerated() {
-            let png = try! Data(contentsOf: path("macos/App/Resources/MenuBar/\(name)@2x.png"))
+            let png = try! Data(contentsOf: path("clients/macos/App/Resources/MenuBar/\(name)@2x.png"))
             let mask = NSBitmapImageRep(data: png)!.cgImage!
             let r = NSRect(x: CGFloat(i) * cell.width + (cell.width - pt.width) / 2,
                            y: y + (cell.height - pt.height) / 2, width: pt.width, height: pt.height)
