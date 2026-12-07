@@ -1,6 +1,6 @@
 ---
 import Article from "../../layouts/Article.astro";
-import { comparison, os } from "../../site";
+import { comparison, os, browserSupport } from "../../site";
 ---
 
 <Article
@@ -11,8 +11,8 @@ import { comparison, os } from "../../site";
 >
   <h2 id="short">The short answer</h2>
   <ul>
-    <li><strong>Choose Telemic</strong> if both computers are Macs and you want a microphone for calls, meetings or dictation on the remote one, with little setup.</li>
-    <li><strong>Choose SonoBus + BlackHole</strong> if the sending computer is not a Mac, or you need stereo or music-quality audio, or several people playing together.</li>
+    <li><strong>Choose Telemic</strong> if the receiving computer is a Mac and you want a microphone for calls, meetings or dictation — sent from another Mac or any supported browser (including iPhone) — with minimal setup.</li>
+    <li><strong>Choose SonoBus + BlackHole</strong> if the receiving computer is not a Mac, you need background microphone capture on iOS, or you need stereo/music-quality audio or several people playing together.</li>
   </ul>
 
   <h2 id="sonobus">How SonoBus + BlackHole works</h2>
@@ -36,14 +36,14 @@ import { comparison, os } from "../../site";
 
   <h2 id="telemic">How Telemic works</h2>
   <p>
-    Telemic is one app that does only this. Its receiver hands the audio directly to its own virtual
-    microphone, so nothing is played on the remote Mac and there is nothing to route.
+    Telemic is built specifically for forwarding a microphone to a Mac. Its receiver hands decoded audio straight
+    to its own virtual microphone, so nothing is played on the remote Mac and there is nothing to route.
   </p>
   <ol>
-    <li>Install Telemic on both Macs.</li>
-    <li>On the remote Mac, choose Receive and install the driver. A microphone called Telemic appears.</li>
-    <li>On your Mac, choose Send and pick the receiver, which is found automatically.</li>
-    <li>On the remote Mac, click Allow once, then choose Telemic as the microphone.</li>
+    <li>Install Telemic on the remote Mac, choose Receive and click Install driver. A microphone called Telemic appears.</li>
+    <li>To send from any browser or phone, scan the receiver's QR code to open <code>send.telemic.app</code> and tap to start sending. Or install Telemic on another Mac, choose Send and pick the receiver.</li>
+    <li>QR-paired browsers connect right away; new Mac senders wait for you to click Allow once.</li>
+    <li>Choose Telemic as the microphone in any app on the remote Mac.</li>
   </ol>
 
   <h2 id="table">Side by side</h2>
@@ -58,7 +58,7 @@ import { comparison, os } from "../../site";
         ))}
         <tr><th scope="row">Virtual audio device</th><td>Built in</td><td>BlackHole, installed separately</td></tr>
         <tr><th scope="row">Audio</th><td>Voice: mono, 48 kHz, Opus</td><td>Mono, stereo or more channels; Opus or uncompressed</td></tr>
-        <tr><th scope="row">Runs on</th><td>{os}, on both computers</td><td>SonoBus: macOS, Windows, Linux, iOS, Android. BlackHole: macOS.</td></tr>
+        <tr><th scope="row">Runs on</th><td>Receiver: {os}. Sender: {os} app, or {browserSupport} via send.telemic.app (iOS Safari stops when locked or backgrounded).</td><td>SonoBus: macOS, Windows, Linux, iOS, Android. BlackHole: macOS.</td></tr>
         <tr><th scope="row">Price and license</th><td>Free, open source (MIT)</td><td>Free, open source (GPL-3.0)</td></tr>
       </tbody>
     </table>
