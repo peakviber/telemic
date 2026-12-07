@@ -244,6 +244,7 @@ pub struct PairingTarget {
 
 impl PairingTarget {
     pub fn to_url(&self, base: &str) -> String {
+        let base = base.split('#').next().unwrap_or(base);
         let mut s = format!("{}#a={}&t={}", base, self.addr, self.token);
         if let Some(h) = &self.cert_hash {
             s.push_str("&h=");
