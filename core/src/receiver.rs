@@ -688,6 +688,10 @@ async fn handle_session(
         }
         peer.control_tx = Some(ctrl_tx.clone());
         peer.conn = Some(conn.clone());
+        if let Some(prev) = g.peers.get(&default_id) {
+            peer.muted = prev.muted;
+            peer.gain = prev.gain;
+        }
         g.peers.insert(default_id.clone(), peer);
         if should_activate {
             g.set_active(Some(default_id.clone()));
