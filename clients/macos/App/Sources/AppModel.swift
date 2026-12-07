@@ -6,10 +6,8 @@ import SwiftUI
 
 enum Role: String { case send, receive }
 
-/// Meters and stats that change ~10× a second, kept apart from the rest of the state so
-/// it's clear what changes constantly. Observation tracks whole properties (a struct counts
-/// as one), so only views that read these redraw on every tick: the level bars and nothing
-/// else. Anything that changes rarely (like `AppModel.hearingAudio`) must not live in here.
+/// Meters and stats that change ~10x a second, kept apart from the rest of the state so
+/// only views that read these redraw on every tick.
 @MainActor @Observable
 final class LiveStore {
     var receiver = ReceiverEngine.Live()
@@ -19,7 +17,6 @@ final class LiveStore {
 @MainActor @Observable
 final class AppModel {
     private(set) var role: Role?
-    /// The role the 发送 | 接收 control shows while its confirmation alert is up.
     private(set) var switchingTo: Role?
     var receiver = ReceiverEngine.Snapshot()
     var sender = SenderEngine.Snapshot()
@@ -29,18 +26,17 @@ final class AppModel {
     var openAtLogin = SMAppService.mainApp.status == .enabled
     var loginError: String?
     var inputs: [(uid: String, name: String)] = []
-    var copied = false
+    var copiedLink = false
+    var copiedAddress = false
     var diagnosticsCopied = false
     var telemicIsDefault = false
     var manualAddress = ""
     var manualError = false
-    /// Audio is arriving from the sender being listened to. The menu bar icon follows it, so it
-    /// is its own property, set only when it flips, apart from the meters in `live`.
+    var showQR = false
+    var v2NoticePending = ProtocolV2Migration.noticePending
     private(set) var hearingAudio = false
 
     let live = LiveStore()
-    /// Whether the menu bar panel is on screen. MenuBarExtra only hides the panel when it
-    /// closes, so its views stay alive; the engines send meters only while it's visible.
     @ObservationIgnored private var panelVisible = false
     @ObservationIgnored private var receiverEngine: ReceiverEngine?
     @ObservationIgnored private var senderEngine: SenderEngine?
@@ -49,9 +45,6 @@ final class AppModel {
     init() {
         role = UserDefaults.standard.string(forKey: "role").flatMap(Role.init(rawValue:))
         refreshDefaultInput()
-        // Keyboard shortcuts were removed in 0.8 (the receiver end captures the keyboard anyway).
-        ["shortcut.1", "shortcut.2"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
-        // Follow changes made in System Settings or by other apps.
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
                                               mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main) { [weak self] _, _ in
@@ -59,7 +52,6 @@ final class AppModel {
         }
         notifier.onDecision = { [weak self] id, ok in self?.decide(id, approve: ok) }
         notifier.onOpen = { [weak self] in self?.openPanel() }
-        // A second copy of Telemic asks this one to show its panel, then quits.
         DistributedNotificationCenter.default().addObserver(forName: SingleInstance.showPanel, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.openPanel() }
         }
@@ -69,6 +61,11 @@ final class AppModel {
     }
 
     static var version: String { AppVersion.current }
+
+    func dismissV2Notice() {
+        v2NoticePending = false
+        ProtocolV2Migration.dismissNotice()
+    }
 
     // MARK: Role
 
@@ -81,9 +78,6 @@ final class AppModel {
     }
 
     private func activate() {
-        // Stopping takes a moment (the audio engine, sockets), so it happens off the main
-        // thread and the panel switches at once. The new engine never needs the old one's
-        // port: switching always goes between a sender and a receiver.
         let oldReceiver = receiverEngine, oldSender = senderEngine
         receiverEngine = nil; senderEngine = nil
         if oldReceiver != nil || oldSender != nil {
@@ -99,7 +93,6 @@ final class AppModel {
         case .receive:
             refreshDriver()
             let e = ReceiverEngine()
-            // Callbacks hop to the main queue; ignore any that arrive after this engine was replaced.
             e.onUpdate = { [weak self, weak e] s in if let self, self.receiverEngine === e { self.apply(s) } }
             e.onLive = { [weak self, weak e] l in
                 if let self, self.receiverEngine === e, self.live.receiver != l { self.live.receiver = l }
@@ -107,15 +100,12 @@ final class AppModel {
             e.onHearing = { [weak self, weak e] on in
                 if let self, self.receiverEngine === e { self.hearingAudio = on }
             }
-            e.onPending = { [weak self, weak e] id, name, fp in
-                if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, fingerprint: fp) }
+            e.onPending = { [weak self, weak e] id, name, client in
+                if let self, self.receiverEngine === e { self.notifier.post(id: id, name: name, detail: client) }
             }
             e.setMetersWanted(panelVisible)
             receiverEngine = e
-            // Start from this engine's state (its remembered senders, offline), not what the
-            // last receiving session left behind.
             receiver = e.currentSnapshot
-            // After a quick receive → send → receive, the old receiver may still hold the port.
             stopping.notify(queue: .main) { [weak self] in
                 if let self, self.receiverEngine === e { e.start() }
             }
@@ -129,24 +119,15 @@ final class AppModel {
             e.setMetersWanted(panelVisible)
             e.start()
             senderEngine = e
-            // Start from this engine's state, not what the last sending session left behind.
             sender = e.currentSnapshot
-            // Through the model like any click, so the engine's action count matches ours.
-            if sender.target == nil { discover() }
         case nil:
             break
         }
     }
 
     // MARK: Instant feedback
-    //
-    // A click changes the panel right away (optimistically) and then tells the engine, which
-    // works on its own queue and answers with a snapshot. Snapshots taken before the engine
-    // saw the click would briefly undo it, so they're dropped (for at most a second). The
-    // engine counts its user actions and the app counts what it sent, so every engine user
-    // action must go through onReceiver / onSender, or the counts drift apart.
 
-    private let stopping = DispatchGroup()     // engines still shutting down in the background
+    private let stopping = DispatchGroup()
     @ObservationIgnored private var receiverSent = 0
     @ObservationIgnored private var receiverSentAt = Date.distantPast
     @ObservationIgnored private var senderSent = 0
@@ -155,10 +136,9 @@ final class AppModel {
     private func apply(_ s: ReceiverEngine.Snapshot) {
         if s.actions < receiverSent, Date().timeIntervalSince(receiverSentAt) < 1 { return }
         guard receiver != s else { return }
-        // The list changing shape on its own (a sender picked automatically, coming online,
-        // a new request) animates like a click does.
         func shape(_ x: ReceiverEngine.Snapshot) -> [String] {
-            ["\(x.selected?.uuidString ?? "-")"] + x.peers.map { "\($0.id)|\($0.online)|\($0.approval?.rawValue ?? "?")" }
+            ["\(x.selected ?? "-")", x.primaryPairingURL ?? "-"]
+                + x.peers.map { "\($0.id)|\($0.online)|\($0.approved)" }
         }
         if shape(receiver) != shape(s) {
             withAnimation(PanelAnimation.curve) { receiver = s }
@@ -192,32 +172,38 @@ final class AppModel {
         send(e)
     }
 
-    private static func editPeer(_ s: inout ReceiverEngine.Snapshot, _ id: UUID, _ edit: (inout ReceiverEngine.PeerView) -> Void) {
+    private static func editPeer(_ s: inout ReceiverEngine.Snapshot, _ id: String, _ edit: (inout ReceiverEngine.PeerView) -> Void) {
         if let i = s.peers.firstIndex(where: { $0.id == id }) { edit(&s.peers[i]) }
     }
 
     // MARK: Receiver
+
+    var primaryPairingURL: String? { receiver.primaryPairingURL }
 
     var receiverAddress: String {
         let host = Tailnet.ownIPv4() ?? Tailnet.lanIPv4() ?? "127.0.0.1"
         return "\(host):\(receiver.port)"
     }
 
-    var receiverAddressKind: String {
-        Tailnet.ownIPv4() != nil ? "Tailnet" : (Tailnet.lanIPv4() != nil ? L("局域网", "LAN") : L("本机", "this Mac"))
+    func copyPairingLink() {
+        guard let url = primaryPairingURL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url, forType: .string)
+        copiedLink = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.copiedLink = false }
     }
 
     func copyAddress() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(receiverAddress, forType: .string)
-        copied = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.copied = false }
+        copiedAddress = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.copiedAddress = false }
     }
 
-    func decide(_ id: UUID, approve: Bool) {
+    func decide(_ id: String, approve: Bool) {
         onReceiver(animated: true, { s in
             if approve {
-                Self.editPeer(&s, id) { $0.approval = .approved }
+                Self.editPeer(&s, id) { $0.approved = true }
                 if s.selected == nil, !s.stopped { s.selected = id }
             } else {
                 s.peers.removeAll { $0.id == id }
@@ -225,18 +211,18 @@ final class AppModel {
         }) { $0.decide(id, approve: approve) }
     }
 
-    func forget(_ id: UUID) {
+    func forget(_ id: String) {
         onReceiver(animated: true, { s in
             s.peers.removeAll { $0.id == id }
             if s.selected == id { s.selected = nil }
         }) { $0.forget(id) }
     }
 
-    func select(_ id: UUID) {
+    func select(_ id: String) {
         onReceiver(animated: true, { s in
             s.selected = id
             s.stopped = false
-            for i in s.peers.indices { s.peers[i].audible = s.peers[i].id == id && s.peers[i].approval == .approved }
+            for i in s.peers.indices { s.peers[i].audible = s.peers[i].id == id && s.peers[i].approved }
         }) { $0.select(id) }
     }
 
@@ -248,19 +234,14 @@ final class AppModel {
         }) { $0.stopReceiving() }
     }
 
-    func setMuted(_ id: UUID, _ on: Bool) {
+    func setMuted(_ id: String, _ on: Bool) {
         onReceiver({ Self.editPeer(&$0, id) { $0.muted = on } }) { $0.setMuted(id, on) }
     }
 
-    func setGain(_ id: UUID, _ g: Float) {
+    func setGain(_ id: String, _ g: Float) {
         onReceiver({ Self.editPeer(&$0, id) { $0.gain = abs(g - 1) < 0.01 ? 1 : max(0, min(2, g)) } }) { $0.setGain(id, g) }
     }
 
-    func setTailnetOnly(_ on: Bool) {
-        onReceiver({ $0.tailnetOnly = on }) { $0.setTailnetOnly(on) }
-    }
-
-    /// Asks for a new name in a small dialog; an empty name goes back to the sender's own.
     func rename(_ peer: ReceiverEngine.PeerView) {
         let alert = NSAlert()
         alert.messageText = L("重命名「\(peer.name)」", "Rename “\(peer.name)”")
@@ -277,7 +258,7 @@ final class AppModel {
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             onReceiver({ s in
                 Self.editPeer(&s, peer.id) { $0.alias = name.isEmpty ? nil : name }
-                s.peers.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }   // as the engine does
+                s.peers.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
             }) { $0.rename(peer.id, to: name) }
         }
     }
@@ -305,7 +286,6 @@ final class AppModel {
         telemicIsDefault = AudioDevices.defaultInputUID() == AudioDevices.telemicUID
     }
 
-    /// The notice goes away at once; Core Audio's answer (it can take a moment) confirms it.
     func makeTelemicDefault() {
         telemicIsDefault = true
         DispatchQueue.global(qos: .userInitiated).async {
@@ -317,26 +297,27 @@ final class AppModel {
     // MARK: Sender
 
     func connectManual() {
-        guard let e = Endpoint.parse(manualAddress) else { manualError = true; return }
+        guard let target = PairingTarget.parse(manualAddress) else {
+            manualError = true
+            return
+        }
         manualError = false
         manualAddress = ""
-        connect(e)
+        connect(target)
     }
 
-    func connect(_ e: Endpoint) {
+    func connect(_ t: PairingTarget) {
         onSender({ s in
-            s.target = e
-            s.receiverName = s.saved.first { $0.endpoint == e }?.name ?? s.discovered.first { $0.endpoint == e }?.name
+            s.target = t
+            s.receiverName = t.name ?? s.saved.first { $0.addr == t.addr }?.name
             s.receiverVersion = .unknown
-            s.fingerprint = nil
             s.link = .connecting
             s.hadContact = false
             s.deniedBy = nil
             s.warning = nil
-        }) { $0.setTarget(e) }
+        }) { $0.setTarget(t) }
     }
 
-    /// Back to the picker, which starts a fresh search.
     func disconnect() {
         onSender({ s in
             s.target = nil
@@ -346,17 +327,13 @@ final class AppModel {
             s.deniedBy = nil
             s.warning = nil
         }) { $0.setTarget(nil) }
-        discover()
     }
 
     func setSending(_ on: Bool) { onSender({ $0.sending = on }) { $0.setSending(on) } }
-    func discover() { onSender({ $0.discovering = true; $0.discovered = [] }) { $0.discover() } }
-    func trustNewKey() { onSender({ $0.link = .connecting }) { $0.trustNewKey() } }
-    func removeSaved(_ e: Endpoint) { onSender({ $0.saved.removeAll { $0.endpoint == e } }) { $0.removeSaved(e) } }
+    func removeSaved(_ addr: String) { onSender({ $0.saved.removeAll { $0.addr == addr } }) { $0.removeSaved(addr) } }
     func clearSaved() { onSender({ $0.saved.removeAll() }) { $0.clearSaved() } }
     func setInput(_ uid: String?) { onSender({ $0.inputUID = uid }) { $0.setInput(uid: uid) } }
-    /// Core Audio can be slow to list devices (Bluetooth), so read them off the main thread
-    /// and keep showing the current list until the new one is ready.
+
     func refreshInputs() {
         DispatchQueue.global(qos: .userInitiated).async {
             let list = AudioDevices.inputs()
@@ -370,25 +347,24 @@ final class AppModel {
 
     func copyDiagnostics() {
         var lines: [String] = []
-        // Built from numbers: operatingSystemVersionString is localized.
         let v = ProcessInfo.processInfo.operatingSystemVersion
-        lines.append("Telemic \(Self.version) · macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion) · \(Identity.name)")
-        lines.append("role: \(role?.rawValue ?? "none")")
+        lines.append("Telemic \(Self.version) (Protocol v2) · macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion) · \(Identity.name)")
+        lines.append("role: \(role?.rawValue ?? "none") · deviceID: \(Identity.deviceID)")
         lines.append("tailnet ip: \(Tailnet.ownIPv4() ?? "-") · lan ip: \(Tailnet.lanIPv4() ?? "-")")
-        lines.append("device fingerprint: \(Crypto.fingerprint(Identity.publicKey))")
         switch role {
         case .receive:
             lines.append("driver: \(driver) · default input is Telemic: \(telemicIsDefault)")
-            lines.append("listening: \(receiver.listening) on \(receiver.port) · error: \(receiver.error ?? "-") · stopped: \(receiver.stopped) · tailnet only: \(receiver.tailnetOnly)")
+            lines.append("listening: \(receiver.listening) on UDP \(receiver.port) · error: \(receiver.error ?? "-") · stopped: \(receiver.stopped) · urls: \(receiver.pairingURLs.count)")
             for p in receiver.peers {
                 let l = live.receiver.loss[p.id]
                 let loss = l.map { String(format: "%.1f%%", $0.network * 100) } ?? "-"
                 let left = l.map { String(format: "%.1f%%", $0.residual * 100) } ?? "-"
                 let buffer = live.receiver.bufferMs[p.id].map { "\($0)ms" } ?? "-"
-                lines.append("  sender \(p.displayName) [\(p.fingerprint)] \(p.endpoint) approval=\(p.approval?.rawValue ?? "pending") online=\(p.online) audible=\(p.audible) muted=\(p.muted) gain=\(p.gain) buffer=\(buffer) loss=\(loss)→\(left)")
+                let rtt = live.receiver.rttMs[p.id].map { "\($0)ms" } ?? "-"
+                lines.append("  sender \(p.displayName) [\(p.client)] approved=\(p.approved) online=\(p.online) audible=\(p.audible) muted=\(p.muted) gain=\(p.gain) buf=\(buffer) rtt=\(rtt) loss=\(loss)→\(left)")
             }
         case .send:
-            lines.append("target: \(sender.target?.description ?? "-") (\(sender.receiverName ?? "-")) link=\(sender.link) rtt=\(live.sender.rttMs.map { "\($0)ms" } ?? "-")")
+            lines.append("target: \(sender.target?.addr ?? "-") (\(sender.receiverName ?? "-")) link=\(sender.link) rtt=\(live.sender.rttMs.map { "\($0)ms" } ?? "-")")
             lines.append("mic on: \(sender.sending) · input: \(sender.inputUID ?? "default") · mic denied: \(sender.micDenied)")
             lines.append("warning: \(sender.warning ?? "-")")
         case nil:
@@ -404,7 +380,6 @@ final class AppModel {
 
     // MARK: Panel
 
-    /// Opened, closed, or covered (display asleep): meters flow only while someone can see them.
     func setPanelVisible(_ on: Bool) {
         guard on != panelVisible else { return }
         panelVisible = on
@@ -413,13 +388,11 @@ final class AppModel {
     }
 
     var driverReady: Bool { if case .ready = driver { return true } else { return false } }
-    var approvedPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { $0.approval == .approved } }
-    var pendingPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { $0.approval == nil && $0.online } }
+    var approvedPeers: [ReceiverEngine.PeerView] { receiver.peers.filter(\.approved) }
+    var pendingPeers: [ReceiverEngine.PeerView] { receiver.peers.filter { !$0.approved && $0.online } }
 
-    /// The receiver's name for the panel title (falls back to its address).
     var targetName: String { sender.receiverName ?? sender.target?.host ?? "" }
 
-    /// The panel title: what this Mac is doing, in a few words.
     var statusTitle: String {
         switch role {
         case nil:
@@ -433,52 +406,44 @@ final class AppModel {
             guard sender.target != nil else { return L("选择接收端", "Choose a receiver") }
             switch sender.link {
             case .connecting, .pending, .noTarget: return L("正在连接 \(targetName)…", "Connecting to \(targetName)…")
-            case .keyChanged: return L("\(targetName) 的密钥变了", "\(targetName)'s key changed")
             case .active, .standby: return L("已连接", "Connected to")
             }
         }
     }
 
-    /// The small line under the title, when there's something to add.
     var statusSubtitle: String? {
         guard role == .send, sender.target != nil else { return nil }
         switch sender.link {
         case .pending: return L("等待对方点「允许」", "Waiting for them to click Allow")
         case .connecting where sender.hadContact: return L("\(targetName) 没有回应，正在重试", "\(targetName) isn't answering, retrying")
-        case .standby: return L("对方在听另一台 Mac", "They're listening to another Mac")
+        case .standby: return L("对方在听另一台设备", "They're listening to another device")
         default: return nil
         }
     }
 
-    /// Everything that changes the panel's layout (what's shown, and so its height). MenuView
-    /// animates whenever it changes, so content and window height move together. Meters,
-    /// hover and typing aren't in it: those stay instant.
     var layoutKey: String {
-        var k = [role?.rawValue ?? "-", statusTitle, statusSubtitle ?? "-", loginError ?? "-"]
+        var k = [role?.rawValue ?? "-", statusTitle, statusSubtitle ?? "-", loginError ?? "-", "\(v2NoticePending)"]
         switch role {
         case .receive:
             k += ["\(driver)", "\(driverBusy)", driverError ?? "-", receiver.error ?? "-", "\(telemicIsDefault)",
-                  receiver.selected?.uuidString ?? "-"]
-            k += receiver.peers.map { "\($0.id)|\($0.online)|\($0.approval?.rawValue ?? "?")|\($0.version)" }
+                  receiver.selected ?? "-", "\(showQR)", receiver.primaryPairingURL ?? "-"]
+            k += receiver.peers.map { "\($0.id)|\($0.online)|\($0.approved)|\($0.version)" }
         case .send:
-            k += [sender.target?.description ?? "-", "\(sender.link)", sender.deniedBy ?? "-", "\(sender.discovering)",
+            k += [sender.target?.addr ?? "-", "\(sender.link)", sender.deniedBy ?? "-",
                   sender.warning ?? "-", "\(sender.micDenied)", "\(manualError)", "\(sender.receiverVersion)"]
-            k += sender.discovered.map(\.id) + sender.saved.map(\.id)
+            k += sender.saved.map(\.id)
         case nil:
             break
         }
         return k.joined(separator: "\u{1F}")
     }
 
-    /// The title is a menu of receivers only while connected.
     var senderConnected: Bool { role == .send && (sender.link == .active || sender.link == .standby) }
 
-    /// Is the receiver actually listening to someone right now?
     var receiving: Bool {
         role == .receive && driverReady && approvedPeers.contains { $0.id == receiver.selected && $0.online }
     }
 
-    /// The 发送 | 接收 control. Switching away only asks first when it would cut off live audio.
     func requestSwitch(to r: Role) {
         guard r != role else { return }
         let inUse: Bool
@@ -498,7 +463,6 @@ final class AppModel {
         }
         alert.addButton(withTitle: L("切换", "Switch"))
         alert.addButton(withTitle: L("取消", "Cancel"))
-        // The control shows the new role while asking; on Cancel it goes back.
         switchingTo = r
         NSApp.activate()
         let confirmed = alert.runModal() == .alertFirstButtonReturn
@@ -506,10 +470,7 @@ final class AppModel {
         if confirmed { choose(r) }
     }
 
-    /// Opens the menu bar panel, as if the icon were clicked. MenuBarExtra has no API for
-    /// this, so find our status item's button and click it.
     func openPanel() {
-        // Already open: clicking the icon again would close it.
         if PanelWindow.current?.isVisible == true { return }
         NSApp.activate()
         for w in NSApp.windows where w.className.contains("NSStatusBarWindow") {
@@ -535,8 +496,6 @@ final class AppModel {
 
     // MARK: App
 
-    /// The checkmark flips at once; registering with launchd happens off the main thread and
-    /// the real status (or an error) follows.
     func setOpenAtLogin(_ on: Bool) {
         openAtLogin = on
         loginError = nil
@@ -561,22 +520,20 @@ final class AppModel {
         NSApp.terminate(nil)
     }
 
-    /// Menu bar icon: a resource name in `MenuBar/` (drawn by brand/make-assets.swift).
-    /// Reads only state that changes on real events, never the meters.
     var menuIcon: String {
         switch role {
         case nil: return "setup"
         case .send:
             if sender.target == nil { return "send-off" }
             switch sender.link {
-            case .connecting, .keyChanged, .noTarget: return "warning"
+            case .connecting, .noTarget: return "warning"
             case .pending, .standby: return sender.sending ? "send-standby" : "send-off"
             case .active: return sender.sending ? "send-on" : "send-off"
             }
         case .receive:
             if receiver.error != nil { return "warning" }
             if case .ready = driver {} else { return "warning" }
-            if receiver.peers.contains(where: { $0.approval == nil && $0.online }) { return "receive-ask" }
+            if receiver.peers.contains(where: { !$0.approved && $0.online }) { return "receive-ask" }
             return hearingAudio ? "receive-on" : "receive-idle"
         }
     }

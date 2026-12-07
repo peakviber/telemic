@@ -71,6 +71,9 @@ pub struct ReceiverSnapshot {
     pub pairing_urls: Vec<String>,
     pub active_peer_id: Option<String>,
     pub peers: Vec<PeerSnapshot>,
+    /// Currently approved device tokens (`device_token -> device_id`), for persistence across restarts.
+    #[serde(default)]
+    pub approved_tokens: HashMap<String, String>,
 }
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
@@ -202,6 +205,7 @@ impl Inner {
             pairing_urls: self.pairing_urls.clone(),
             active_peer_id: self.active_peer_id.clone(),
             peers,
+            approved_tokens: self.approved_tokens.clone(),
         }
     }
 

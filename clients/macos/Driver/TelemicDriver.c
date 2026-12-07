@@ -39,7 +39,7 @@ enum {
 #define kLoopbackPort       47811
 
 #define kRingFrames         (48000u * 2u)    // 2 s of capacity
-#define kPrebufferFrames    (48u * 40u)      // start after 40 ms buffered
+#define kPrebufferFrames    (48u * 10u)      // start after 10 ms buffered
 #define kMaxLatencyFrames   (48u * 250u)     // skip ahead above 250 ms
 
 static os_log_t gLog;
