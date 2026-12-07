@@ -53,8 +53,23 @@ async fn run_recv(mut args: impl Iterator<Item = String>) -> Result<()> {
     } else {
         None
     };
-    let wav = match &wav_path {
-        Some(p) => Some(Arc::new(Mutex::new(Some(hound::WavWriter::create(
+    let wav: Arc<Mutex<Option<hound::WavWriter<std::io::BufWriter<std::fs::File>>>>> =
+        Arc::new(Mutex::new(None));
+    let wav_sink = wav.clone();
+    let sink: PcmSinkFn = Arc::new(move |pcm: &[f32]| {
+        if let Some(d) = &driver {
+            d.lock().unwrap().write_pcm(pcm);
+        }
+        if let Some(writer) = wav_sink.lock().unwrap().as_mut() {
+            for &s in pcm {
+                let _ = writer.write_sample(s);
+            }
+        }
+    });
+
+    let receiver = Receiver::start(cfg, sink).await?;
+    if let Some(p) = &wav_path {
+        let writer = match hound::WavWriter::create(
             p,
             hound::WavSpec {
                 channels: 1,
@@ -62,24 +77,15 @@ async fn run_recv(mut args: impl Iterator<Item = String>) -> Result<()> {
                 bits_per_sample: 32,
                 sample_format: hound::SampleFormat::Float,
             },
-        )?)))),
-        None => None,
-    };
-    let wav_sink = wav.clone();
-    let sink: PcmSinkFn = Arc::new(move |pcm: &[f32]| {
-        if let Some(d) = &driver {
-            d.lock().unwrap().write_pcm(pcm);
-        }
-        if let Some(w) = &wav_sink {
-            if let Some(writer) = w.lock().unwrap().as_mut() {
-                for &s in pcm {
-                    let _ = writer.write_sample(s);
-                }
+        ) {
+            Ok(w) => w,
+            Err(e) => {
+                receiver.stop_and_wait().await;
+                return Err(e.into());
             }
-        }
-    });
-
-    let receiver = Receiver::start(cfg, sink).await?;
+        };
+        *wav.lock().unwrap() = Some(writer);
+    }
     let snap = receiver.snapshot();
     println!("Telemic CLI receiver listening on UDP {} (Protocol v2)", snap.port);
     if let Some(first) = snap.pairing_urls.first() {
@@ -97,11 +103,9 @@ async fn run_recv(mut args: impl Iterator<Item = String>) -> Result<()> {
     }
 
     tokio::signal::ctrl_c().await?;
-    receiver.stop();
-    if let Some(w) = wav {
-        if let Some(writer) = w.lock().unwrap().take() {
-            writer.finalize()?;
-        }
+    receiver.stop_and_wait().await;
+    if let Some(writer) = wav.lock().unwrap().take() {
+        writer.finalize()?;
     }
     Ok(())
 }
