@@ -231,6 +231,7 @@ pub struct Receiver {
     inner: Arc<Mutex<Inner>>,
     shutdown_tx: watch::Sender<bool>,
     rt: tokio::runtime::Handle,
+    mixer_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl Receiver {
@@ -277,7 +278,7 @@ impl Receiver {
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
         // 10 ms playout mixer tick -> PCM sink.
-        {
+        let mixer_task = {
             let inner = inner.clone();
             let mut rx = shutdown_tx.subscribe();
             tokio::spawn(async move {
@@ -314,8 +315,8 @@ impl Receiver {
                         }
                     }
                 }
-            });
-        }
+            })
+        };
 
         // Accept WebTransport sessions.
         {
@@ -344,6 +345,7 @@ impl Receiver {
             inner,
             shutdown_tx,
             rt: tokio::runtime::Handle::current(),
+            mixer_task: Mutex::new(Some(mixer_task)),
         })
     }
 
@@ -434,6 +436,15 @@ impl Receiver {
 
     pub fn stop(&self) {
         let _ = self.shutdown_tx.send(true);
+    }
+
+    /// Signals shutdown and waits for the PCM mixer task to exit so no further sink callbacks run.
+    pub async fn stop_and_wait(&self) {
+        self.stop();
+        let handle = self.mixer_task.lock().unwrap().take();
+        if let Some(h) = handle {
+            let _ = h.await;
+        }
     }
 }
 

@@ -156,7 +156,7 @@ pub extern "C" fn telemic_receiver_stop_and_free(r: *mut TelemicReceiver) {
     if !r.is_null() {
         unsafe {
             let boxed = Box::from_raw(r);
-            boxed.inner.stop();
+            runtime().block_on(boxed.inner.stop_and_wait());
         }
     }
 }
