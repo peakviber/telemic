@@ -28,28 +28,43 @@ const $ = (id) => document.getElementById(id);
 
 const I18N = {
   en: {
-    subtitle: "Use this device's microphone as the Telemic mic on your remote computer.",
+    subtitle: "Remote microphone for your computer",
     langToggle: "中文",
     unsupportedTitle: "Browser not supported",
     unsupportedBody: (list) =>
       `This browser is missing: ${list}. Use Chrome, Edge, Firefox, or Safari 26.4+ over HTTPS.`,
-    iosTitle: "iOS Safari background limit",
+    iosTitle: "Keep this screen open on iOS",
     iosBody:
-      "iOS Safari stops microphone capture when the screen locks or Safari moves to the background. Keep this page open while speaking.",
+      "iOS Safari pauses microphone capture when the screen locks or Safari moves to the background.",
+    pairTitle: "Connect to your computer",
     pairPrompt:
-      "Open Telemic on your remote computer, then scan its QR code or paste its pairing link here.",
-    pairInvalid: "Invalid pairing link. Expected a Telemic link containing #a=host:port&t=token.",
-    noReceiver: "No receiver configured",
+      "Open Telemic on your computer, then paste its pairing link or scan its QR code.",
+    connectLink: "Connect",
+    or: "or",
+    scanQr: "Scan QR code",
+    cancel: "Cancel",
+    pairInvalid: "Please enter a valid Telemic pairing link.",
+    scannerPoint: "Point your camera at the QR code in Telemic.",
+    scannerNotTelemic: "Not a Telemic QR code — keep scanning…",
+    scannerNoCamera: "No camera available on this device. Paste the pairing link instead.",
+    scannerPermDenied: "Camera permission was denied. Allow camera access or paste the pairing link.",
+    scannerError: (msg) => `Camera error: ${msg}`,
     unnamedReceiver: "Telemic Receiver",
     pairedTag: "Paired",
-    switchReceiver: "Switch receiver",
-    clearReceiver: "Forget",
-    start: "Start",
+    readySub: "Ready to stream",
+    switchReceiver: "Switch",
+    clearReceiver: "Forget receiver",
+    start: "Start microphone",
     stop: "Stop",
+    advanced: "Advanced",
+    sectionAudio: "Audio & Device",
+    sectionDiagnostics: "Connection diagnostics",
+    sectionNotes: "Notes",
     deviceName: "Device name",
     frameSize: "Frame size",
     noiseSuppression: "Noise suppression",
     autoGain: "Auto gain",
+    statReceiverAddr: "Receiver address",
     statRtt: "Round trip (ping)",
     statQuicRtt: "Receiver QUIC RTT",
     statSent: "Sent packets",
@@ -65,26 +80,27 @@ const I18N = {
       "iOS Safari stops mic capture when the screen is locked or Safari is backgrounded.",
     tipDirect:
       "Audio streams directly to your computer over QUIC/TLS 1.3 and never passes through this site.",
+    footerNote: "Audio streams directly to your computer.",
     lnaHint:
-      "If Chrome shows a Local Network Access prompt, click Allow so this page can reach your receiver.",
-    badgeIdle: "Idle",
+      "If Chrome shows a Local Network Access prompt, click Allow so this page can reach your computer.",
+    badgeIdle: "Ready",
     badgeConnecting: "Connecting",
     badgePending: "Pending approval",
-    badgeActive: "Active",
+    badgeActive: "Live",
     badgeStandby: "Standby",
     badgeReconnecting: "Reconnecting",
     badgeDenied: "Denied",
     badgeError: "Error",
     statusOpeningMic: "Opening microphone…",
-    statusConnecting: (addr) => `Connecting to ${addr}…`,
+    statusConnecting: (name) => `Connecting to ${name}…`,
     statusPending: (name) => `Waiting for approval on ${name}…`,
-    statusActive: (name) => `Sending audio to ${name}`,
-    statusStandby: (name) => `Connected to ${name} (standby — another sender is active)`,
+    statusActive: (name) => `Streaming microphone to ${name}`,
+    statusStandby: (name) => `Connected to ${name} (standby — another mic is active)`,
     statusDenied: (name) => `Connection denied by ${name}.`,
     statusReconnecting: (sec) => `Connection lost. Reconnecting in ${sec}s…`,
     statusStopped: "Stopped.",
     statusUnreachable:
-      "Can't reach the receiver. Make sure Telemic is running, the link is current, and Local Network Access is allowed in Chrome.",
+      "Can't reach your computer. Make sure Telemic is open, the link is current, and Local Network Access is allowed.",
     statusMicError: (msg) => `Microphone error: ${msg}`,
     statusEncoderError: (msg) => `Encoder error: ${msg}`,
     statusError: (msg) => `Error: ${msg}`,
@@ -96,28 +112,41 @@ const I18N = {
     missingMic: "microphone access",
   },
   zh: {
-    subtitle: "将当前设备的麦克风作为远程电脑上的 Telemic 麦克风使用。",
+    subtitle: "将此设备用作远程电脑的麦克风",
     langToggle: "EN",
     unsupportedTitle: "当前浏览器不支持",
     unsupportedBody: (list) =>
       `当前浏览器缺少：${list}。请在 HTTPS 下使用 Chrome、Edge、Firefox 或 Safari 26.4+。`,
-    iosTitle: "iOS Safari 后台限制",
-    iosBody:
-      "锁屏或切换后台时，iOS Safari 会停止采集麦克风。说话期间请保持此页面在前台且屏幕常亮。",
-    pairPrompt:
-      "在远程电脑上打开 Telemic，扫描其二维码或将配对链接粘贴到下方。",
-    pairInvalid: "配对链接无效，需要包含 #a=host:port&t=token 的 Telemic 链接。",
-    noReceiver: "未配置接收端",
+    iosTitle: "iOS 请保持屏幕常亮",
+    iosBody: "锁屏或切换后台时，iOS Safari 会暂停采集麦克风。",
+    pairTitle: "连接到你的电脑",
+    pairPrompt: "在电脑上打开 Telemic，粘贴配对链接或扫描二维码。",
+    connectLink: "连接",
+    or: "或",
+    scanQr: "扫描二维码",
+    cancel: "取消",
+    pairInvalid: "请输入有效的 Telemic 配对链接。",
+    scannerPoint: "将摄像头对准 Telemic 中的二维码。",
+    scannerNotTelemic: "不是 Telemic 配对二维码，请继续扫描…",
+    scannerNoCamera: "此设备没有可用摄像头，请改为粘贴配对链接。",
+    scannerPermDenied: "摄像头权限被拒绝，请允许访问或改为粘贴配对链接。",
+    scannerError: (msg) => `摄像头错误：${msg}`,
     unnamedReceiver: "Telemic 接收端",
     pairedTag: "已配对",
-    switchReceiver: "切换接收端",
-    clearReceiver: "清除",
-    start: "开始",
+    readySub: "准备就绪",
+    switchReceiver: "切换",
+    clearReceiver: "忘记此接收端",
+    start: "开始使用麦克风",
     stop: "停止",
+    advanced: "高级设置与诊断",
+    sectionAudio: "音频与设备",
+    sectionDiagnostics: "连接诊断",
+    sectionNotes: "使用说明",
     deviceName: "设备名称",
     frameSize: "帧时长",
     noiseSuppression: "降噪",
     autoGain: "自动增益",
+    statReceiverAddr: "接收端地址",
     statRtt: "往返延迟 (Ping)",
     statQuicRtt: "接收端 QUIC RTT",
     statSent: "已发送数据包",
@@ -131,26 +160,27 @@ const I18N = {
       "Chrome 首次连接局域网或 Tailscale IP 时会请求「本地网络访问」权限，请点击允许。",
     tipIos: "锁屏或切换后台时，iOS Safari 会停止采集麦克风。",
     tipDirect: "音频通过 QUIC/TLS 1.3 直连你的电脑，不会经过此网站服务器。",
+    footerNote: "音频直连你的电脑，不经过任何中转服务器。",
     lnaHint:
-      "如果 Chrome 弹出「本地网络访问」提示，请点击允许以连接到你的接收端。",
-    badgeIdle: "空闲",
+      "如果 Chrome 弹出「本地网络访问」提示，请点击允许以连接到你的电脑。",
+    badgeIdle: "就绪",
     badgeConnecting: "连接中",
     badgePending: "等待批准",
-    badgeActive: "发送中",
+    badgeActive: "传输中",
     badgeStandby: "待机",
     badgeReconnecting: "重连中",
     badgeDenied: "已拒绝",
     badgeError: "错误",
     statusOpeningMic: "正在打开麦克风…",
-    statusConnecting: (addr) => `正在连接 ${addr}…`,
+    statusConnecting: (name) => `正在连接 ${name}…`,
     statusPending: (name) => `正在等待 ${name} 批准连接…`,
-    statusActive: (name) => `正在向 ${name} 发送音频`,
-    statusStandby: (name) => `已连接到 ${name}（待机中——当前有其他发送端活跃）`,
+    statusActive: (name) => `正在向 ${name} 传输麦克风音频`,
+    statusStandby: (name) => `已连接到 ${name}（待机中——当前有其他麦克风活跃）`,
     statusDenied: (name) => `${name} 拒绝了此次连接。`,
     statusReconnecting: (sec) => `连接断开，${sec} 秒后自动重连…`,
     statusStopped: "已停止。",
     statusUnreachable:
-      "无法连接到接收端。请确认 Telemic 正在运行、链接未过期，并在 Chrome 中允许「本地网络访问」。",
+      "无法连接到电脑。请确认 Telemic 已打开、链接未过期，并在 Chrome 中允许「本地网络访问」。",
     statusMicError: (msg) => `麦克风错误：${msg}`,
     statusEncoderError: (msg) => `编码器错误：${msg}`,
     statusError: (msg) => `错误：${msg}`,
@@ -230,10 +260,10 @@ function defaultDeviceName() {
 
 function isIosSafari() {
   const ua = navigator.userAgent || "";
-  const isIos =
+  return (
     /iPhone|iPad|iPod/.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return isIos;
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
 }
 
 function detectLanguage() {
@@ -308,10 +338,17 @@ let lang = detectLanguage();
 const deviceId = getOrCreateDeviceId();
 let target = null; // { addr, token, certHashB64Url, certHash, name, deviceToken }
 let showPairCard = false;
-let currentState = "idle"; // idle | connecting | pending | active | standby | reconnecting | denied | error
+let currentState = "idle";
 let statusState = { key: null, args: [], level: "" };
+let scannerStatusKey = "scannerPoint";
+let scannerErrorState = null; // { key, args }
+let pairErrorVisible = false;
 let encoderInfo = null; // { frameMs, hasOpusCfg }
 let activeSession = null;
+
+// QR scanner state
+let qrScanState = null; // { stream, rafId, cancelled }
+let jsqrLoadPromise = null;
 
 function t(key, ...args) {
   const dict = I18N[lang] || I18N.en;
@@ -329,8 +366,8 @@ function missingFeatures() {
 }
 
 function receiverDisplayName() {
-  if (!target) return t("noReceiver");
-  return target.name || t("unnamedReceiver");
+  if (!target) return t("unnamedReceiver");
+  return target.name || target.addr;
 }
 
 function setStatus(key, args = [], level = "") {
@@ -359,15 +396,21 @@ function setStateBadge(state) {
 
 function renderReceiver() {
   const hasTarget = Boolean(target);
-  $("targetName").textContent = hasTarget ? receiverDisplayName() : t("noReceiver");
+  const showingPair = !hasTarget || showPairCard;
+
+  $("pairCard").classList.toggle("hidden", !showingPair);
+  $("micCard").classList.toggle("hidden", showingPair);
+  $("cancelPairBtn").classList.toggle("hidden", !hasTarget);
+  $("clearBtn").classList.toggle("hidden", !hasTarget);
+
   if (hasTarget) {
-    const suffix = target.deviceToken ? ` · ${t("pairedTag")}` : "";
-    $("targetAddr").textContent = `${target.addr}${suffix}`;
+    $("targetName").textContent = receiverDisplayName();
+    $("targetSub").textContent = target.deviceToken ? t("pairedTag") : t("readySub");
+    $("targetAddr").textContent = target.addr;
   } else {
-    $("targetAddr").textContent = "";
+    $("targetAddr").textContent = "–";
   }
-  $("targetActions").classList.toggle("hidden", !hasTarget);
-  $("pairCard").classList.toggle("hidden", hasTarget && !showPairCard);
+
   updateControlsDisabled();
 }
 
@@ -409,6 +452,13 @@ function renderAllText() {
   if (statusState.key) {
     $("status").textContent = t(statusState.key, ...statusState.args);
   }
+  if (pairErrorVisible) {
+    $("pairError").textContent = t("pairInvalid");
+  }
+  $("scannerStatus").textContent = t(scannerStatusKey);
+  if (scannerErrorState) {
+    $("scannerError").textContent = t(scannerErrorState.key, ...scannerErrorState.args);
+  }
   if (encoderInfo) {
     $("enc").textContent = t("encSummary", encoderInfo.frameMs, encoderInfo.hasOpusCfg);
   }
@@ -423,6 +473,7 @@ function resetStats() {
 }
 
 function applyParsedReceiver(parsed, { updateHash = true } = {}) {
+  stopQrScanner();
   const prev = target;
   const samePairing =
     prev &&
@@ -439,15 +490,20 @@ function applyParsedReceiver(parsed, { updateHash = true } = {}) {
   };
   saveReceiver(target);
   showPairCard = false;
+  pairErrorVisible = false;
   $("pairError").classList.add("hidden");
   $("link").value = "";
   if (updateHash) {
     history.replaceState(null, "", buildPairingFragment(target));
   }
+  setStatus(null);
+  setStateBadge("idle");
+  $("lnaHint").classList.add("hidden");
   renderReceiver();
 }
 
 function clearReceiver() {
+  stopQrScanner();
   target = null;
   saveReceiver(null);
   showPairCard = true;
@@ -459,6 +515,178 @@ function clearReceiver() {
   $("lnaHint").classList.add("hidden");
   renderReceiver();
 }
+
+// --- QR Code Scanner (native BarcodeDetector with lazy-loaded jsQR fallback) ---
+
+function loadJsQr() {
+  if (typeof window.jsQR === "function") {
+    return Promise.resolve(window.jsQR);
+  }
+  if (!jsqrLoadPromise) {
+    jsqrLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "./vendor/jsqr.js";
+      s.onload = () => {
+        if (typeof window.jsQR === "function") resolve(window.jsQR);
+        else {
+          jsqrLoadPromise = null;
+          reject(new Error("QR decoder failed to initialize"));
+        }
+      };
+      s.onerror = () => {
+        jsqrLoadPromise = null;
+        s.remove();
+        reject(new Error("Failed to load QR decoder"));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  return jsqrLoadPromise;
+}
+
+async function createQrDetector() {
+  if ("BarcodeDetector" in window) {
+    try {
+      const formats = await window.BarcodeDetector.getSupportedFormats();
+      if (formats.includes("qr_code")) {
+        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        return async (video) => {
+          const codes = await detector.detect(video);
+          return codes.length > 0 ? codes[0].rawValue : null;
+        };
+      }
+    } catch {
+      // Fall back to jsQR below.
+    }
+  }
+
+  const jsQR = await loadJsQr();
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  return async (video) => {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h || !ctx) return null;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.drawImage(video, 0, 0, w, h);
+    const img = ctx.getImageData(0, 0, w, h);
+    const hit = jsQR(img.data, w, h, { inversionAttempts: "dontInvert" });
+    return hit ? hit.data : null;
+  };
+}
+
+function setScannerError(key, args = []) {
+  scannerErrorState = key ? { key, args } : null;
+  const el = $("scannerError");
+  if (key) {
+    el.textContent = t(key, ...args);
+    el.classList.remove("hidden");
+  } else {
+    el.textContent = "";
+    el.classList.add("hidden");
+  }
+}
+
+function stopQrScanner() {
+  if (!qrScanState) return;
+  const st = qrScanState;
+  qrScanState = null;
+  st.cancelled = true;
+  if (st.rafId) cancelAnimationFrame(st.rafId);
+  if (st.stream) {
+    st.stream.getTracks().forEach((tr) => tr.stop());
+  }
+  const video = $("qrVideo");
+  video.srcObject = null;
+  $("scannerBox").classList.add("hidden");
+  $("scanQrBtn").classList.remove("hidden");
+}
+
+async function startQrScanner() {
+  if (qrScanState) return;
+  setScannerError(null);
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setScannerError("scannerNoCamera");
+    return;
+  }
+
+  const st = { stream: null, rafId: 0, cancelled: false };
+  qrScanState = st;
+  scannerStatusKey = "scannerPoint";
+  $("scannerStatus").textContent = t(scannerStatusKey);
+  $("scanQrBtn").classList.add("hidden");
+  $("scannerBox").classList.remove("hidden");
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false,
+    });
+
+    if (st.cancelled) {
+      stream.getTracks().forEach((tr) => tr.stop());
+      return;
+    }
+
+    st.stream = stream;
+    const detect = await createQrDetector();
+    if (st.cancelled) {
+      stopQrScanner();
+      return;
+    }
+
+    const video = $("qrVideo");
+    video.srcObject = stream;
+    await video.play();
+
+    if (st.cancelled) {
+      stopQrScanner();
+      return;
+    }
+
+    let lastScan = 0;
+    const tick = async (now) => {
+      if (st.cancelled) return;
+      if (now - lastScan >= 120 && video.readyState >= video.HAVE_CURRENT_DATA) {
+        lastScan = now;
+        try {
+          const raw = await detect(video);
+          if (st.cancelled) return;
+          if (raw) {
+            const parsed = parsePairingUrl(raw);
+            if (parsed) {
+              applyParsedReceiver(parsed, { updateHash: true });
+              return;
+            }
+            scannerStatusKey = "scannerNotTelemic";
+            $("scannerStatus").textContent = t(scannerStatusKey);
+          }
+        } catch {
+          // Ignore single-frame decode errors.
+        }
+      }
+      if (!st.cancelled) {
+        st.rafId = requestAnimationFrame(tick);
+      }
+    };
+    st.rafId = requestAnimationFrame(tick);
+  } catch (e) {
+    stopQrScanner();
+    if (e?.name === "NotAllowedError" || e?.name === "PermissionDeniedError") {
+      setScannerError("scannerPermDenied");
+    } else if (e?.name === "NotFoundError" || e?.name === "DevicesNotFoundError") {
+      setScannerError("scannerNoCamera");
+    } else {
+      setScannerError("scannerError", [e?.message || e?.name || String(e)]);
+    }
+  }
+}
+
+// --- WebTransport Audio Sender Session ---
 
 function createSenderSession() {
   const frameMs = Number($("frame").value) === 10 ? 10 : 20;
@@ -481,7 +709,7 @@ function createSenderSession() {
   let wakeLock = null;
 
   // Per-connection transport resources
-  let activeTransport = null; // { wt, dgWriter, ctrlWriter, pinger, seq, history, maxDatagramSize, closed }
+  let activeTransport = null;
   let totalSent = 0;
 
   function clearReconnectTimers() {
@@ -729,7 +957,6 @@ function createSenderSession() {
       return null;
     }
     if (triedDeviceToken && target.deviceToken === triedDeviceToken) {
-      // Receiver is reachable via pairing_token, so the previous device_token was rejected.
       target.deviceToken = null;
       saveReceiver(target);
       renderReceiver();
@@ -823,7 +1050,7 @@ function createSenderSession() {
   async function connectTransport() {
     if (!wantRunning || stopped) return;
     setStateBadge("connecting");
-    setStatus("statusConnecting", [target.addr]);
+    setStatus("statusConnecting", [receiverDisplayName()]);
 
     let wt;
     try {
@@ -887,7 +1114,6 @@ function createSenderSession() {
     };
     activeTransport = conn;
 
-    // Read NDJSON control messages from receiver.
     (async () => {
       const reader = ctrlReadable.getReader();
       const decoder = createControlLineDecoder(handleControlMessage);
@@ -904,7 +1130,6 @@ function createSenderSession() {
       }
     })();
 
-    // Send v2 PING datagrams and measure RTT from PONG responses.
     let pingId = 0;
     conn.pinger = setInterval(() => {
       if (conn.closed) return;
@@ -936,7 +1161,6 @@ function createSenderSession() {
       }
     })();
 
-    // Wait for transport closure and auto-reconnect if still desired.
     wt.closed.then(
       () => {
         closeTransport(conn, { sendBye: false });
@@ -984,6 +1208,7 @@ $("go").onclick = async () => {
     return;
   }
   if (!target) return;
+  stopQrScanner();
   const session = createSenderSession();
   activeSession = session;
   updateControlsDisabled();
@@ -995,28 +1220,52 @@ $("go").onclick = async () => {
 };
 
 $("switchBtn").onclick = () => {
-  showPairCard = !showPairCard;
+  showPairCard = true;
+  setScannerError(null);
+  pairErrorVisible = false;
+  $("pairError").classList.add("hidden");
   renderReceiver();
-  if (showPairCard) $("link").focus();
+};
+
+$("cancelPairBtn").onclick = () => {
+  stopQrScanner();
+  showPairCard = false;
+  pairErrorVisible = false;
+  $("pairError").classList.add("hidden");
+  setScannerError(null);
+  renderReceiver();
 };
 
 $("clearBtn").onclick = () => {
   clearReceiver();
 };
 
-$("link").oninput = () => {
+$("pairForm").onsubmit = (e) => {
+  e.preventDefault();
   const raw = $("link").value.trim();
-  if (!raw) {
-    $("pairError").classList.add("hidden");
-    return;
-  }
   const parsed = parsePairingUrl(raw);
   if (parsed) {
     applyParsedReceiver(parsed, { updateHash: true });
   } else {
+    pairErrorVisible = true;
     $("pairError").textContent = t("pairInvalid");
     $("pairError").classList.remove("hidden");
   }
+};
+
+$("link").oninput = () => {
+  if (pairErrorVisible) {
+    pairErrorVisible = false;
+    $("pairError").classList.add("hidden");
+  }
+};
+
+$("scanQrBtn").onclick = () => {
+  startQrScanner();
+};
+
+$("stopScanBtn").onclick = () => {
+  stopQrScanner();
 };
 
 function persistSettingsFromInputs() {
@@ -1045,6 +1294,7 @@ window.addEventListener("hashchange", () => {
 });
 
 window.addEventListener("pagehide", () => {
+  stopQrScanner();
   if (activeSession) {
     activeSession.stop();
   }
