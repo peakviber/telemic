@@ -520,15 +520,7 @@ function createSenderSession() {
     try { conn.wt.close(); } catch {}
   }
 
-  async function stopAll({ sendBye = true, keepStatus = false } = {}) {
-    if (stopped) return;
-    stopped = true;
-    wantRunning = false;
-    clearReconnectTimers();
-
-    const conn = activeTransport;
-    await closeTransport(conn, { sendBye });
-
+  async function releaseAudioResources() {
     if (workletNode) {
       workletNode.port.onmessage = null;
       workletNode = null;
@@ -550,6 +542,17 @@ function createSenderSession() {
       wakeLock = null;
     }
     $("level").style.width = "0";
+  }
+
+  async function stopAll({ sendBye = true, keepStatus = false } = {}) {
+    if (stopped) return;
+    stopped = true;
+    wantRunning = false;
+    clearReconnectTimers();
+
+    const conn = activeTransport;
+    await closeTransport(conn, { sendBye });
+    await releaseAudioResources();
 
     if (activeSession === session) {
       activeSession = null;
@@ -575,16 +578,29 @@ function createSenderSession() {
         },
       });
     } catch (e) {
+      if (stopped || !wantRunning) return;
       setStateBadge("error");
       setStatus("statusMicError", [e.message || e.name], "err");
       throw e;
+    }
+    if (stopped || !wantRunning) {
+      await releaseAudioResources();
+      return;
     }
 
     audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
     if (audioCtx.state === "suspended") {
       await audioCtx.resume();
     }
+    if (stopped || !wantRunning) {
+      await releaseAudioResources();
+      return;
+    }
     await audioCtx.audioWorklet.addModule("worklet.js");
+    if (stopped || !wantRunning) {
+      await releaseAudioResources();
+      return;
+    }
     const src = audioCtx.createMediaStreamSource(stream);
     workletNode = new AudioWorkletNode(audioCtx, "capture", {
       processorOptions: { frame: frameSamples },
@@ -633,6 +649,10 @@ function createSenderSession() {
       },
     };
     const supported = await AudioEncoder.isConfigSupported(cfg);
+    if (stopped || !wantRunning) {
+      await releaseAudioResources();
+      return;
+    }
     if (!supported.supported) {
       cfg = {
         codec: "opus",
@@ -671,6 +691,9 @@ function createSenderSession() {
       wakeLock = await navigator.wakeLock?.request("screen");
     } catch {
       // Wake lock is best-effort.
+    }
+    if (stopped || !wantRunning) {
+      await releaseAudioResources();
     }
   }
 
