@@ -17,7 +17,7 @@ guard args.count == 3 else {
 }
 let version = args[1]
 let outDir = URL(fileURLWithPath: args[2])
-let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 let content = CGSize(width: 640, height: 400)
 let size = CGSize(width: content.width, height: content.height + 40)
