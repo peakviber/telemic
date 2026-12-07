@@ -1,0 +1,21 @@
+[package]
+name = "telemic-core"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Shared Protocol v2 audio engine for Telemic (WebTransport, jitter buffer, Opus, C FFI)"
+
+[lib]
+name = "telemic_core"
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+if-addrs = "0.15"
+opus = "0.4"
+rand = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
+wtransport = { version = "0.7.2", features = ["self-signed"] }

@@ -88,10 +88,10 @@
     },
     {
       "name": null,
-      "url": "https://send.telemic.app/#a=[fd7a:115c:a1e0::1]:47810&t=AAAAAAAAAAAAAAAAAAAAAA&h=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "url": "https://send.telemic.app/#a=[fd7a:115c:a1e0::1]:47810&t=AAAAAAAAAAAAAAAAAAAAAA&h=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
       "addr": "[fd7a:115c:a1e0::1]:47810",
       "token": "AAAAAAAAAAAAAAAAAAAAAA",
-      "cert_hash_b64url": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+      "cert_hash_b64url": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
     },
     {
       "name": null,

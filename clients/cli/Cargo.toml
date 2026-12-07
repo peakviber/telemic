@@ -1,0 +1,13 @@
+[package]
+name = "telemic-cli"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Headless CLI receiver and sender for Telemic Protocol v2"
+
+[dependencies]
+anyhow = "1"
+hound = "3.5"
+qrcode = "0.15"
+telemic-core = { path = "../../core" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
