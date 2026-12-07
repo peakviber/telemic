@@ -226,6 +226,7 @@ mod tests {
         telemic_string_free(snap_ptr);
         assert!(snap.contains("127.0.0.1"));
         assert!(snap.contains("pairing_token"));
+        assert!(snap.contains("approved_tokens"));
         telemic_receiver_stop_and_free(r);
     }
 }

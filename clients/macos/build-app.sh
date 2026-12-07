@@ -13,12 +13,25 @@ if [ -z "${DEVELOPER_DIR:-}" ] && [[ "$(xcode-select -p 2>/dev/null)" != *.app/*
   export DEVELOPER_DIR="$XCODE/Contents/Developer"
 fi
 
+# Ensure cargo/rustup are on PATH when installed via Homebrew or rustup.
+if ! command -v cargo >/dev/null 2>&1; then
+  for d in "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin; do
+    [ -x "$d/cargo" ] && export PATH="$d:$PATH" && break
+  done
+fi
+command -v cargo >/dev/null 2>&1 || { echo "Building Telemic needs Rust (cargo not found on PATH)." >&2; exit 1; }
+
 SIGN_ID="${SIGN_ID:--}"
 OUT=build
 APP="$OUT/Telemic.app"
+CORE_DIR=../../core
 
 ./build.sh >/dev/null
 ./fetch-sparkle.sh
+
+for rust_triple in aarch64-apple-darwin x86_64-apple-darwin; do
+  MACOSX_DEPLOYMENT_TARGET=26.0 cargo build --release --manifest-path "$CORE_DIR/Cargo.toml" --target "$rust_triple"
+done
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -32,8 +45,13 @@ cp -R Vendor/Sparkle/Sparkle.framework "$APP/Contents/Frameworks/"
 
 SOURCES=(App/Sources/*.swift)
 for arch in arm64 x86_64; do
+  rust_triple="aarch64-apple-darwin"
+  [ "$arch" = "x86_64" ] && rust_triple="x86_64-apple-darwin"
   swiftc -O -parse-as-library -swift-version 5 \
     -target "$arch-apple-macos26.0" \
+    -import-objc-header "$CORE_DIR/include/telemic.h" \
+    -L "$CORE_DIR/target/$rust_triple/release" -ltelemic_core \
+    -framework Security -framework SystemConfiguration -framework CoreFoundation \
     -F Vendor/Sparkle -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$OUT/Telemic-$arch" "${SOURCES[@]}"
 done

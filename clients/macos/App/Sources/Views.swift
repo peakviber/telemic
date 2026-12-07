@@ -1,4 +1,6 @@
 import AppKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import QuartzCore
 import SwiftUI
 
@@ -12,6 +14,12 @@ struct MenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HeaderBar()
+            if model.v2NoticePending {
+                Notice(icon: "sparkles",
+                       text: L("Telemic 1.0 已升级到 Protocol v2，旧设备需要重新配对。",
+                               "Telemic 1.0 uses Protocol v2. Existing devices need to be re-paired."),
+                       button: L("知道了", "Got it")) { model.dismissV2Notice() }
+            }
             switch model.role {
             case nil: RolePicker()
             case .send: SenderView()
@@ -247,13 +255,13 @@ struct ReceiverMenu: View {
     var body: some View {
         Menu {
             let target = model.sender.target
-            if let target, !model.sender.saved.contains(where: { $0.endpoint == target }) {
+            if let target, !model.sender.saved.contains(where: { $0.addr == target.addr }) {
                 Toggle("\(model.targetName) · \(target.host)", isOn: .constant(true))
             }
             ForEach(model.sender.saved) { s in
-                Toggle("\(s.name) · \(s.endpoint.host)", isOn: Binding(
-                    get: { s.endpoint == target },
-                    set: { _ in if s.endpoint != target { model.connect(s.endpoint) } }))
+                Toggle("\(s.name) · \(s.target.host)", isOn: Binding(
+                    get: { s.addr == target?.addr },
+                    set: { _ in if s.addr != target?.addr { model.connect(s.target) } }))
             }
             Divider()
             Button(L("断开连接", "Disconnect")) { model.disconnect() }
@@ -320,8 +328,6 @@ struct MoreMenu: View {
     }
 
     @ViewBuilder private var receiverItems: some View {
-        Toggle(L("只接受 Tailnet 上的设备", "Only accept devices on the Tailnet"),
-               isOn: Binding(get: { model.receiver.tailnetOnly }, set: { model.setTailnetOnly($0) }))
         Menu(L("驱动", "Driver")) {
             Text(driverLine)
             Button(model.driver == .notInstalled ? L("安装", "Install") : L("重新安装", "Reinstall")) { model.installDriver() }
@@ -413,60 +419,108 @@ struct ReceiverView: View {
                     }
                     ForEach(online + approved.filter { !$0.online }) { p in PeerRow(peer: p) }
                 }
-                AddressRow(showHint: approved.isEmpty && pending.isEmpty)
+                PairingSection(alwaysShowQR: approved.isEmpty && pending.isEmpty)
             }
         }
     }
 }
 
-/// This Mac's address, always under the list. The hint above it only shows until a sender has connected.
-struct AddressRow: View {
+/// Pairing QR code (for scanning from a phone/browser at send.telemic.app) and one-click Copy Link.
+struct PairingSection: View {
     @Environment(AppModel.self) private var model
-    let showHint: Bool
+    let alwaysShowQR: Bool
+
+    private var qrVisible: Bool { alwaysShowQR || model.showQR }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if showHint {
-                Text(L("在另一台 Mac 上选「发送」并选中这台，或输入本机地址。",
-                       "On your other Mac, choose Send and pick this Mac, or enter this address."))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        let options = model.pairingOptions
+        VStack(alignment: .leading, spacing: 8) {
             Divider()
-            HStack(spacing: 4) {
-                Text(L("本机地址", "This Mac")).font(.caption).foregroundStyle(.secondary)
-                CopyableAddress()
-                Spacer()
+            if let url = model.activePairingURL {
+                if qrVisible, let image = QRCode.image(for: url) {
+                    VStack(spacing: 6) {
+                        Image(nsImage: image)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 148, height: 148)
+                            .padding(8)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
+                        Text(L("扫码或打开链接，通过浏览器或另一台设备发送麦克风。",
+                               "Scan or open the link to send your mic from a browser or another device."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2)
+                }
+                HStack(spacing: 6) {
+                    Button {
+                        model.copyPairingLink()
+                    } label: {
+                        HStack(spacing: 4) {
+                            SwapSymbol(model.copiedLink ? "checkmark" : "link", among: ["link", "checkmark"])
+                            Text(model.copiedLink ? L("已复制链接", "Link copied") : L("复制配对链接", "Copy Link"))
+                        }
+                    }
+                    .controlSize(.small)
+                    if !alwaysShowQR {
+                        Button {
+                            withAnimation(PanelAnimation.curve) { model.showQR.toggle() }
+                        } label: {
+                            Image(systemName: "qrcode")
+                        }
+                        .controlSize(.small)
+                        .help(model.showQR ? L("隐藏二维码", "Hide QR code") : L("显示二维码", "Show QR code"))
+                    }
+                    Spacer()
+                    if options.count > 1, let current = model.selectedPairingOption {
+                        Menu {
+                            ForEach(options) { opt in
+                                Button {
+                                    model.selectedPairingAddr = opt.addr
+                                } label: {
+                                    Text("\(opt.label) · \(opt.addr)")
+                                }
+                            }
+                        } label: {
+                            Text(current.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help(L("切换配对网络地址（Tailnet / 局域网）", "Switch pairing network address (Tailnet / LAN)"))
+                    } else {
+                        Text(model.receiverAddress)
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                HStack(spacing: 4) {
+                    Text(L("本机地址", "This Mac")).font(.caption).foregroundStyle(.secondary)
+                    Text(model.receiverAddress).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+                    Spacer()
+                }
             }
         }
     }
 }
 
-/// The address; click anywhere on it to copy. Hovering shows a rounded background and a
-/// copy icon on the right (a checkmark once copied).
-struct CopyableAddress: View {
-    @Environment(AppModel.self) private var model
-    @State private var hovering = false
+/// Generates a crisp QR code NSImage using CoreImage's `CIQRCodeGenerator`.
+enum QRCode {
+    private static let context = CIContext()
 
-    var body: some View {
-        Button {
-            model.copyAddress()
-        } label: {
-            HStack(spacing: 5) {
-                Text(model.receiverAddress).font(.system(.caption, design: .monospaced))
-                SwapSymbol(model.copied ? "checkmark" : "doc.on.doc", among: ["doc.on.doc", "checkmark"])
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .opacity(hovering || model.copied ? 1 : 0)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(model.copied ? L("已复制", "Copied") : L("点击复制", "Click to copy"))
+    static func image(for text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage,
+              let cg = context.createCGImage(output, from: output.extent)
+        else { return nil }
+        return NSImage(cgImage: cg, size: output.extent.size)
     }
 }
 
@@ -528,7 +582,9 @@ struct PendingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L("\(peer.displayName) 请求连接", "\(peer.displayName) wants to connect")).font(.callout.weight(.medium))
-            Text(L("指纹 \(peer.fingerprint)", "Fingerprint \(peer.fingerprint)")).font(.caption).foregroundStyle(.secondary)
+            if !peer.client.isEmpty {
+                Text(peer.client).font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
                 Button(L("允许", "Allow")) { model.decide(peer.id, approve: true) }.keyboardShortcut(.defaultAction)
                 Button(L("拒绝", "Deny")) { model.decide(peer.id, approve: false) }
@@ -655,8 +711,7 @@ struct SenderContextMenu: View {
     var body: some View {
         Button(L("重命名…", "Rename…")) { model.rename(peer) }
         Divider()
-        Text(L("指纹 \(peer.fingerprint)", "Fingerprint \(peer.fingerprint)"))
-        if !peer.endpoint.isEmpty { Text(peer.endpoint) }
+        if !peer.client.isEmpty { Text(L("客户端：\(peer.client)", "Client: \(peer.client)")) }
         if peer.alias != nil { Text(L("原名：\(peer.name)", "Own name: \(peer.name)")) }
         Divider()
         Button(L("移除并撤销授权", "Remove and revoke")) { model.forget(peer.id) }
@@ -673,7 +728,6 @@ struct SenderView: View {
             if model.sender.target == nil {
                 ReceiverPicker()
             } else {
-                if model.sender.link == .keyChanged { KeyChangedBlock() }
                 if model.senderConnected, model.sender.micDenied {
                     Notice(icon: "mic.slash.fill",
                            text: L("没有麦克风权限", "No microphone access"),
@@ -683,30 +737,6 @@ struct SenderView: View {
                 if model.senderConnected { ConnectedSection() }
             }
         }
-    }
-}
-
-/// The only sender state that needs a decision: both choices sit inside the warning.
-struct KeyChangedBlock: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
-                Text(L("接收端的密钥变了。刚重装过接收端才可信任。", "The receiver's key changed. Trust it only if you just reinstalled it."))
-                    .font(.caption)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Spacer()
-                Button(L("信任", "Trust")) { model.trustNewKey() }
-                Button(L("取消连接", "Disconnect")) { model.disconnect() }.keyboardShortcut(.defaultAction)
-            }
-            .controlSize(.small)
-        }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
     }
 }
 
@@ -772,45 +802,32 @@ struct ReceiverPicker: View {
             if let name = model.sender.deniedBy {
                 Notice(icon: "xmark.octagon.fill", text: L("\(name) 拒绝了连接请求", "\(name) declined the request"))
             }
-            let found = model.sender.discovered.filter { d in !model.sender.saved.contains { $0.endpoint == d.endpoint } }
             if !model.sender.saved.isEmpty {
                 TitledSection(L("最近连接", "Recent")) {
                     ForEach(model.sender.saved) { s in
-                        ReceiverButton(name: s.name, endpoint: s.endpoint) { model.removeSaved(s.endpoint) }
+                        ReceiverButton(name: s.name, target: s.target) { model.removeSaved(s.addr) }
                     }
                 } trailing: {
                     Button(L("清除记录", "Clear")) { model.clearSaved() }
                         .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            // The refresh button is always laid out (hidden while searching) so the header doesn't jump.
-            TitledSection(L("附近的接收端", "Nearby receivers")) {
-                if model.sender.discovering {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text(L("正在搜索…", "Searching…")).font(.caption).foregroundStyle(.secondary)
-                    }
-                } else if found.isEmpty {
-                    Text(L("没有找到。确认接收端已打开，或在下面输入地址。", "None found. Make sure a receiver is running, or enter its address below."))
-                        .font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("粘贴接收端的配对链接（或 TLS 域名地址）：",
+                       "Paste the receiver's pairing link (or a TLS domain address):"))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    TextField("https://send.telemic.app/#…", text: Bindable(model).manualAddress)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { model.connectManual() }
+                    Button(L("连接", "Connect")) { model.connectManual() }
                 }
-                ForEach(found) { d in ReceiverButton(name: d.name, endpoint: d.endpoint) }
-            } trailing: {
-                Button { model.discover() } label: {
-                    Image(systemName: "arrow.clockwise").font(.caption).frame(width: 14, height: 14)
+                if model.manualError {
+                    Text(L("链接或地址格式不对", "That pairing link or address doesn't look right"))
+                        .font(.caption).foregroundStyle(.red)
                 }
-                .buttonStyle(.plain)
-                .opacity(model.sender.discovering ? 0 : 1)
-                .allowsHitTesting(!model.sender.discovering)
-                .help(L("重新搜索", "Search again"))
             }
-            HStack {
-                TextField("100.64.0.10:47810", text: Bindable(model).manualAddress)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { model.connectManual() }
-                Button(L("连接", "Connect")) { model.connectManual() }
-            }
-            if model.manualError { Text(L("地址格式不对", "That address doesn't look right")).font(.caption).foregroundStyle(.red) }
         }
     }
 }
@@ -838,23 +855,23 @@ struct TitledSection<Content: View, Trailing: View>: View {
     }
 }
 
-/// A receiver to connect to. Recent ones show ✕ on hover to remove them from the list.
+/// A receiver to connect to. Recent ones show x on hover to remove them from the list.
 struct ReceiverButton: View {
     @Environment(AppModel.self) private var model
     let name: String
-    let endpoint: Endpoint
+    let target: PairingTarget
     var onRemove: (() -> Void)? = nil
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 6) {
             Button {
-                model.connect(endpoint)
+                model.connect(target)
             } label: {
                 HStack {
                     Text(name)
                     Spacer()
-                    Text(endpoint.host).font(.caption).foregroundStyle(.secondary)
+                    Text(target.host).font(.caption).foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
             }
@@ -910,7 +927,7 @@ struct SwapSymbol: View {
 
 struct PeerMeter: View {
     @Environment(AppModel.self) private var model
-    let id: UUID
+    let id: String
     let active: Bool
 
     var body: some View {

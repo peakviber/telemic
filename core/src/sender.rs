@@ -39,6 +39,7 @@ pub struct SenderStatus {
     pub connected: bool,
     pub link_state: Option<LinkState>,
     pub receiver_name: Option<String>,
+    pub receiver_version: Option<String>,
     pub device_token: Option<String>,
     pub rtt_ms: Option<f64>,
     pub sent_packets: u64,
@@ -101,9 +102,12 @@ impl Sender {
                     {
                         let mut st = status.lock().unwrap();
                         match msg {
-                            ServerMsg::Status { state, receiver_name, device_token, .. } => {
+                            ServerMsg::Status { state, receiver_name, receiver_version, device_token } => {
                                 st.link_state = Some(state);
                                 st.receiver_name = Some(receiver_name);
+                                if !receiver_version.is_empty() {
+                                    st.receiver_version = Some(receiver_version);
+                                }
                                 if device_token.is_some() {
                                     st.device_token = device_token;
                                 }

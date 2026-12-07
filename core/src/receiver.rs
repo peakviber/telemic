@@ -71,6 +71,9 @@ pub struct ReceiverSnapshot {
     pub pairing_urls: Vec<String>,
     pub active_peer_id: Option<String>,
     pub peers: Vec<PeerSnapshot>,
+    /// Currently approved device tokens (`device_token -> device_id`), for persistence across restarts.
+    #[serde(default)]
+    pub approved_tokens: HashMap<String, String>,
 }
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
@@ -183,11 +186,14 @@ struct Inner {
     receiver_name: String,
     page_url: String,
     port: u16,
+    cert_hash: [u8; 32],
     cert_hash_b64url: String,
+    ips: Vec<std::net::IpAddr>,
     pairing_token: String,
     pairing_urls: Vec<String>,
     approved_tokens: HashMap<String, String>, // device_token -> device_id
     active_peer_id: Option<String>,
+    stopped: bool,
     peers: HashMap<String, PeerState>,
 }
 
@@ -202,6 +208,7 @@ impl Inner {
             pairing_urls: self.pairing_urls.clone(),
             active_peer_id: self.active_peer_id.clone(),
             peers,
+            approved_tokens: self.approved_tokens.clone(),
         }
     }
 
@@ -267,11 +274,14 @@ impl Receiver {
             receiver_name: config.receiver_name,
             page_url: config.page_url,
             port,
+            cert_hash: gen.cert_hash,
             cert_hash_b64url: gen.cert_hash_b64url,
+            ips: gen.ips,
             pairing_token,
             pairing_urls,
             approved_tokens: config.approved_tokens,
             active_peer_id: None,
+            stopped: false,
             peers: HashMap::new(),
         }));
 
@@ -327,6 +337,11 @@ impl Receiver {
                     CERT_RENEWAL_INTERVAL,
                 );
                 renew.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                let mut ip_refresh = tokio::time::interval_at(
+                    tokio::time::Instant::now() + Duration::from_secs(5),
+                    Duration::from_secs(5),
+                );
+                ip_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
                     tokio::select! {
                         incoming = endpoint.accept() => {
@@ -335,6 +350,21 @@ impl Receiver {
                             tokio::spawn(async move {
                                 let _ = handle_session(incoming, inner, rx).await;
                             });
+                        }
+                        _ = ip_refresh.tick() => {
+                            let current_ips = crate::cert::local_ips();
+                            let mut g = inner.lock().unwrap();
+                            if g.ips != current_ips {
+                                g.ips = current_ips;
+                                g.pairing_urls = build_all_pairing_urls(
+                                    &g.page_url,
+                                    &g.ips,
+                                    port,
+                                    &g.pairing_token,
+                                    g.cert_hash,
+                                    &g.receiver_name,
+                                );
+                            }
                         }
                         _ = renew.tick() => {
                             if let Ok(new_gen) = generate_self_signed() {
@@ -345,13 +375,15 @@ impl Receiver {
                                     .build();
                                 if endpoint.reload_config(new_cfg, false).is_ok() {
                                     let mut g = inner.lock().unwrap();
+                                    g.cert_hash = new_gen.cert_hash;
                                     g.cert_hash_b64url = new_gen.cert_hash_b64url;
+                                    g.ips = new_gen.ips;
                                     g.pairing_urls = build_all_pairing_urls(
                                         &g.page_url,
-                                        &new_gen.ips,
+                                        &g.ips,
                                         port,
                                         &g.pairing_token,
-                                        new_gen.cert_hash,
+                                        g.cert_hash,
                                         &g.receiver_name,
                                     );
                                 }
@@ -400,7 +432,7 @@ impl Receiver {
             }
             let token = random_token_b64url();
             g.approved_tokens.insert(token.clone(), peer_id.to_string());
-            let should_activate = g.active_peer_id.is_none();
+            let should_activate = !g.stopped && g.active_peer_id.is_none();
             if let Some(p) = g.peers.get_mut(peer_id) {
                 p.device_token = Some(token);
                 p.state = if should_activate { LinkState::Active } else { LinkState::Standby };
@@ -422,10 +454,9 @@ impl Receiver {
     }
 
     pub fn select(&self, peer_id: Option<&str>) {
-        self.inner
-            .lock()
-            .unwrap()
-            .set_active(peer_id.map(|s| s.to_string()));
+        let mut g = self.inner.lock().unwrap();
+        g.stopped = peer_id.is_none();
+        g.set_active(peer_id.map(|s| s.to_string()));
     }
 
     pub fn set_muted(&self, peer_id: &str, muted: bool) {
@@ -447,9 +478,7 @@ impl Receiver {
         let mut g = self.inner.lock().unwrap();
         let rname = g.receiver_name.clone();
         g.approved_tokens.retain(|_, v| v != peer_id);
-        if g.active_peer_id.as_deref() == Some(peer_id) {
-            g.active_peer_id = None;
-        }
+        let was_active = g.active_peer_id.as_deref() == Some(peer_id);
         if let Some(p) = g.peers.get_mut(peer_id) {
             p.device_token = None;
             p.state = LinkState::Denied;
@@ -460,6 +489,17 @@ impl Receiver {
                     c.close(0u32.into(), b"forgotten");
                 });
             }
+        }
+        if was_active {
+            let next = if g.stopped {
+                None
+            } else {
+                g.peers
+                    .values()
+                    .find(|p| p.id != peer_id && p.state == LinkState::Standby)
+                    .map(|p| p.id.clone())
+            };
+            g.set_active(next);
         }
     }
 
@@ -605,8 +645,22 @@ async fn handle_session(
                 return Ok(());
             }
         }
+        let should_activate = match &auth {
+            AuthMode::PairingToken | AuthMode::DeviceToken { .. } => {
+                !g.stopped
+                    && (g.active_peer_id.is_none()
+                        || g.active_peer_id.as_deref() == Some(default_id.as_str()))
+            }
+            AuthMode::PairRequest => false,
+        };
         let initial_state = match &auth {
-            AuthMode::PairingToken | AuthMode::DeviceToken { .. } => LinkState::Active,
+            AuthMode::PairingToken | AuthMode::DeviceToken { .. } => {
+                if should_activate {
+                    LinkState::Active
+                } else {
+                    LinkState::Standby
+                }
+            }
             AuthMode::PairRequest => LinkState::Pending,
         };
         let mut peer = PeerState::new(
@@ -634,8 +688,12 @@ async fn handle_session(
         }
         peer.control_tx = Some(ctrl_tx.clone());
         peer.conn = Some(conn.clone());
+        if let Some(prev) = g.peers.get(&default_id) {
+            peer.muted = prev.muted;
+            peer.gain = prev.gain;
+        }
         g.peers.insert(default_id.clone(), peer);
-        if initial_state == LinkState::Active {
+        if should_activate {
             g.set_active(Some(default_id.clone()));
         }
     }
@@ -749,7 +807,7 @@ async fn handle_session(
                         let pid = peer_id.lock().unwrap().clone();
                         let mut g = inner.lock().unwrap();
                         if let Some(peer) = g.peers.get_mut(&pid) {
-                            if peer.state == LinkState::Active {
+                            if peer.session_id == session_id && peer.state == LinkState::Active {
                                 let _ = peer.on_audio(&a);
                             }
                         }
@@ -765,6 +823,9 @@ async fn handle_session(
                 let rtt = conn.rtt().as_secs_f64() * 1000.0;
                 let mut g = inner.lock().unwrap();
                 if let Some(peer) = g.peers.get_mut(&pid) {
+                    if peer.session_id != session_id {
+                        continue;
+                    }
                     peer.stats.quic_rtt_ms = (rtt * 10.0).round() / 10.0;
                     peer.stats.buffer_ms = (peer.playout.buffered_ms() * 10.0).round() / 10.0;
                     peer.stats.jitter_ms = (peer.stats.jitter_ms * 10.0).round() / 10.0;
@@ -790,11 +851,14 @@ async fn handle_session(
     if g.peers.get(&pid).map(|p| p.session_id) == Some(session_id) {
         g.peers.remove(&pid);
         if g.active_peer_id.as_deref() == Some(pid.as_str()) {
-            let next = g
-                .peers
-                .values()
-                .find(|p| p.state == LinkState::Standby)
-                .map(|p| p.id.clone());
+            let next = if g.stopped {
+                None
+            } else {
+                g.peers
+                    .values()
+                    .find(|p| p.state == LinkState::Standby)
+                    .map(|p| p.id.clone())
+            };
             g.set_active(next);
         }
     }

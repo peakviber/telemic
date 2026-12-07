@@ -20,10 +20,9 @@ enum SingleInstance {
 /// "Sender X wants to connect" with Allow / Deny right in the notification.
 final class PendingNotifier: NSObject, UNUserNotificationCenterDelegate {
     static let category = "telemic.pending"
-    var onDecision: ((UUID, Bool) -> Void)?
+    var onDecision: ((String, Bool) -> Void)?
     /// Clicking the notification itself opens the menu bar panel, where the request is on top.
     var onOpen: (() -> Void)?
-    private var authorized = false
 
     override init() {
         super.init()
@@ -35,18 +34,19 @@ final class PendingNotifier: NSObject, UNUserNotificationCenterDelegate {
                                                                  intentIdentifiers: [], options: [])])
     }
 
-    func post(id: UUID, name: String, fingerprint: String) {
+    func post(id: String, name: String, detail: String) {
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let c = UNMutableNotificationContent()
             c.title = L("\(name) 请求连接", "\(name) wants to connect")
-            c.body = L("指纹 \(fingerprint)。允许后它的声音会进入 Telemic。",
-                       "Fingerprint \(fingerprint). If allowed, its audio goes into Telemic.")
+            c.body = detail.isEmpty
+                ? L("允许后它的声音会进入 Telemic。", "If allowed, its audio goes into Telemic.")
+                : L("\(detail)。允许后它的声音会进入 Telemic。", "\(detail). If allowed, its audio goes into Telemic.")
             c.sound = .default
             c.categoryIdentifier = Self.category
-            c.userInfo = ["id": id.uuidString]
-            center.add(UNNotificationRequest(identifier: id.uuidString, content: c, trigger: nil))
+            c.userInfo = ["id": id]
+            center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
         }
     }
 
@@ -58,7 +58,7 @@ final class PendingNotifier: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
         defer { done() }
-        let id = (response.notification.request.content.userInfo["id"] as? String).flatMap(UUID.init(uuidString:))
+        let id = response.notification.request.content.userInfo["id"] as? String
         switch (response.actionIdentifier, id) {
         case ("allow", let id?): DispatchQueue.main.async { self.onDecision?(id, true) }
         case ("deny", let id?): DispatchQueue.main.async { self.onDecision?(id, false) }

@@ -81,6 +81,11 @@ jobs:
           echo "Using $XCODE, macOS SDK $SDK"
           [ "${SDK%%.*}" -ge 26 ] || { echo "macOS SDK $SDK is too old"; exit 1; }
 
+      - name: Rust and CMake
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
       - name: Build
         run: ./build-app.sh
 
