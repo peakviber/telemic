@@ -1,6 +1,10 @@
 .DS_Store
 *.xcuserstate
-macos/build/
-macos/dist/
-macos/Vendor/
+clients/macos/build/
+clients/macos/dist/
+clients/macos/Vendor/
+core/target/
+clients/cli/target/
+clients/web-send/node_modules/
+clients/web-send/.cloudflare/
 .claude/worktrees/
