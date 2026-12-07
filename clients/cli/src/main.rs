@@ -128,7 +128,7 @@ async fn run_send(mut args: impl Iterator<Item = String>) -> Result<()> {
         addr: target.addr,
         path: format!("/v2/t/{}", target.token),
         cert_hash: target.cert_hash,
-        device_id: "telemic-cli".into(),
+        device_id: format!("telemic-cli-{}", telemic_core::cert::random_token_b64url()),
         device_name: "Telemic CLI".into(),
         client: "cli".into(),
         version: env!("CARGO_PKG_VERSION").into(),

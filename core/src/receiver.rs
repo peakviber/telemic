@@ -13,6 +13,7 @@ use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::BufReader;
@@ -72,7 +73,10 @@ pub struct ReceiverSnapshot {
     pub peers: Vec<PeerSnapshot>,
 }
 
+static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
+
 struct PeerState {
+    session_id: u64,
     id: String,
     name: String,
     client: String,
@@ -92,8 +96,16 @@ struct PeerState {
 }
 
 impl PeerState {
-    fn new(id: String, name: String, client: String, version: String, state: LinkState) -> Result<Self> {
+    fn new(
+        session_id: u64,
+        id: String,
+        name: String,
+        client: String,
+        version: String,
+        state: LinkState,
+    ) -> Result<Self> {
         Ok(Self {
+            session_id,
             id,
             name,
             client,
@@ -579,6 +591,7 @@ async fn handle_session(
     };
     let (ctrl_tx, mut ctrl_rx) = mpsc::unbounded_channel::<ServerMsg>();
 
+    let session_id = NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed);
     let peer_id = Arc::new(Mutex::new(default_id.clone()));
     {
         let mut g = inner.lock().unwrap();
@@ -594,6 +607,7 @@ async fn handle_session(
             AuthMode::PairRequest => LinkState::Pending,
         };
         let mut peer = PeerState::new(
+            session_id,
             default_id.clone(),
             remote.ip().to_string(),
             "unknown".into(),
@@ -770,14 +784,16 @@ async fn handle_session(
 
     let pid = peer_id.lock().unwrap().clone();
     let mut g = inner.lock().unwrap();
-    g.peers.remove(&pid);
-    if g.active_peer_id.as_deref() == Some(pid.as_str()) {
-        let next = g
-            .peers
-            .values()
-            .find(|p| p.state == LinkState::Standby)
-            .map(|p| p.id.clone());
-        g.set_active(next);
+    if g.peers.get(&pid).map(|p| p.session_id) == Some(session_id) {
+        g.peers.remove(&pid);
+        if g.active_peer_id.as_deref() == Some(pid.as_str()) {
+            let next = g
+                .peers
+                .values()
+                .find(|p| p.state == LinkState::Standby)
+                .map(|p| p.id.clone());
+            g.set_active(next);
+        }
     }
     Ok(())
 }
