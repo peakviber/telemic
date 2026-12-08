@@ -5,58 +5,104 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Telemic · Send</title>
-<link rel="icon" href="https://telemic.app/favicon.ico">
+<link rel="icon" href="assets/favicon.ico" sizes="32x32">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("assets/inter-latin-wght-normal.woff2") format("woff2-variations"),
+         url("assets/inter-latin-wght-normal.woff2") format("woff2");
+  }
   :root {
     color-scheme: light dark;
-    --fg: #111;
-    --muted: #666;
-    --bg: #fafafa;
-    --card: #fff;
-    --line: #e4e4e4;
-    --accent: #e5484d;
+    --fg: #10131a;
+    --muted: #586172;
+    --bg: #f7f9fc;
+    --card: #ffffff;
+    --line: #e2e7ee;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --danger: #e5484d;
     --ok: #1f8b4c;
-    --warn: #b26a00;
+    --ok-bg: #edf8f1;
+    --warn: #a66200;
     --warn-bg: #fff8eb;
     --warn-line: #f0d49c;
     --err-bg: #fff1f1;
     --err-line: #f3c2c4;
-    --badge-bg: #f1f1f1;
+    --pill-bg: #eef2f7;
+    --glow: #296bfa22;
+    --glow-2: #0dbfcc1e;
+    --shadow: 0 1px 2px rgb(16 19 26 / 0.04), 0 8px 24px rgb(16 19 26 / 0.06);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --fg: #eee;
-      --muted: #999;
-      --bg: #111;
-      --card: #1b1b1b;
-      --line: #2c2c2c;
+      --fg: #eceff4;
+      --muted: #9aa3b2;
+      --bg: #0c0f14;
+      --card: #151920;
+      --line: #262b35;
       --ok: #3cc172;
+      --ok-bg: #13291c;
       --warn: #f0b44c;
       --warn-bg: #2a2110;
       --warn-line: #523e18;
       --err-bg: #2c1516;
       --err-line: #5c2528;
-      --badge-bg: #262626;
+      --pill-bg: #202631;
+      --glow: #296bfa36;
+      --glow-2: #0dbfcc24;
+      --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
-    background: var(--bg);
+    min-height: 100vh;
+    min-height: 100dvh;
+    font: 15px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-optical-sizing: auto;
+    background:
+      radial-gradient(560px 340px at 26% -60px, var(--glow), transparent 70%),
+      radial-gradient(560px 340px at 74% -40px, var(--glow-2), transparent 70%),
+      var(--bg);
+    background-repeat: no-repeat;
     color: var(--fg);
+    -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 460px; margin: 0 auto; padding: 24px 18px 40px; }
-  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .sub { color: var(--muted); margin: 0; font-size: 13.5px; }
+  main {
+    max-width: 460px;
+    margin: 0 auto;
+    padding: 28px 18px 44px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-logo {
+    width: 34px;
+    height: 34px;
+    display: block;
+    flex-shrink: 0;
+  }
+  h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 2px 0 0; font-size: 13px; }
   .lang-btn {
     flex-shrink: 0;
-    padding: 6px 10px;
-    font: 13px/1 inherit;
+    padding: 6px 11px;
+    font: 12.5px/1 inherit;
     font-weight: 500;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 999px;
     background: var(--card);
     color: var(--fg);
     cursor: pointer;
@@ -64,9 +110,10 @@
   .card {
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 16px 18px;
+    border-radius: 16px;
+    padding: 20px;
     margin-bottom: 14px;
+    box-shadow: var(--shadow);
   }
   .banner {
     border-radius: 12px;
@@ -80,98 +127,302 @@
     border-color: var(--err-line);
     background: var(--err-bg);
   }
-  .banner strong { display: block; margin-bottom: 4px; }
+  .banner strong { display: block; margin-bottom: 3px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .target-name { font-size: 16px; font-weight: 600; word-break: break-word; }
-  .target-addr { font: 12.5px ui-monospace, Menlo, monospace; word-break: break-all; color: var(--muted); margin-top: 2px; }
+  .receiver-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .target-name { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; word-break: break-word; }
+  .target-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 12px;
     font-weight: 500;
-    padding: 3px 8px;
+    padding: 4px 9px;
     border-radius: 999px;
-    background: var(--badge-bg);
+    background: var(--pill-bg);
     color: var(--muted);
     white-space: nowrap;
   }
-  .badge.active { color: var(--ok); }
-  .badge.pending, .badge.standby, .badge.reconnecting { color: var(--warn); }
-  .badge.denied, .badge.error { color: var(--accent); }
-  .actions { display: flex; gap: 8px; margin-top: 10px; }
-  .btn-link {
+  .badge.active { color: var(--ok); background: var(--ok-bg); }
+  .badge.pending, .badge.standby, .badge.reconnecting { color: var(--warn); background: var(--warn-bg); }
+  .badge.denied, .badge.error { color: var(--danger); background: var(--err-bg); }
+  .btn-ghost {
     padding: 5px 10px;
     font: 13px/1.2 inherit;
+    font-weight: 500;
     border: 1px solid var(--line);
     border-radius: 8px;
     background: transparent;
     color: var(--fg);
     cursor: pointer;
   }
-  button#go {
+  .btn-primary {
     width: 100%;
-    padding: 15px;
-    font-size: 17px;
+    padding: 15px 16px;
+    font: 16px/1.2 inherit;
     font-weight: 600;
     border: 0;
     border-radius: 12px;
     background: var(--accent);
     color: #fff;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
   }
-  button#go.on { background: #333; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-primary.on { background: #2c2c30; }
+  .btn-primary.on:hover:not(:disabled) { background: #3c3c42; }
+  .btn-secondary {
+    width: 100%;
+    padding: 12px 14px;
+    font: 14.5px/1.2 inherit;
+    font-weight: 500;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--fg);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
-  .meter { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 14px; }
-  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 60ms linear; }
-  #status { margin-top: 10px; font-size: 13.5px; min-height: 1.4em; color: var(--muted); }
+  .meter {
+    height: 6px;
+    background: var(--line);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 16px;
+  }
+  .meter i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 60ms linear;
+  }
+  #status {
+    margin-top: 12px;
+    font-size: 13.5px;
+    min-height: 1.4em;
+    color: var(--muted);
+    text-align: center;
+  }
   #status.ok { color: var(--ok); }
   #status.warn { color: var(--warn); }
-  #status.err { color: var(--accent); }
-  dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin: 0; font-size: 13.5px; }
-  dt { color: var(--muted); }
-  dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+  #status.err { color: var(--danger); }
+
+  /* Pairing card: desktop prioritizes link input; mobile/tablet prioritizes QR scan. */
+  .pair-title { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .pair-desc { font-size: 13.5px; color: var(--muted); margin: 0 0 16px; }
+  .pair-methods {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .pair-link-block { order: 1; }
+  .pair-divider {
+    order: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .pair-divider::before,
+  .pair-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+  .pair-qr-block { order: 3; }
+
+  @media (max-width: 767px), (pointer: coarse) {
+    .pair-qr-block { order: 1; }
+    .pair-divider { order: 2; }
+    .pair-link-block { order: 3; }
+    #scanQrBtn {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+      padding: 15px 16px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    #connectLinkBtn {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      color: var(--fg);
+      padding: 12px 14px;
+      font-size: 14.5px;
+      font-weight: 500;
+    }
+  }
+
+  .link-form { display: flex; flex-direction: column; gap: 10px; }
+  .link-input {
+    width: 100%;
+    font: 13.5px ui-monospace, Menlo, monospace;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .field-err { font-size: 13px; color: var(--danger); margin: 2px 0 0; }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; text-align: center; }
+
+  /* Inline QR camera viewfinder */
+  .scanner-box {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+  }
+  .scanner-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: #000;
+  }
+  .scanner-stage video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .scanner-reticle {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 58%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    border-radius: 14px;
+    box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+  }
+  .scanner-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--card);
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* Collapsible Advanced disclosure */
+  details.advanced {
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    overflow: hidden;
+  }
+  details.advanced summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 13px 18px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+  }
+  details.advanced summary::-webkit-details-marker { display: none; }
+  details.advanced summary::after {
+    content: "▸";
+    font-size: 12px;
+    transition: transform 140ms ease;
+  }
+  details.advanced[open] summary::after { transform: rotate(90deg); }
+  .adv-body {
+    border-top: 1px solid var(--line);
+    padding: 14px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .adv-section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
   label.setting {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    font-size: 14px;
+    font-size: 13.5px;
     padding: 5px 0;
   }
   label.setting input[type="text"],
   label.setting select {
-    font: 14px inherit;
+    font: 13.5px inherit;
     padding: 5px 8px;
     border-radius: 8px;
     border: 1px solid var(--line);
     background: var(--bg);
     color: var(--fg);
   }
-  label.setting input[type="text"] { width: 190px; }
-  textarea {
-    width: 100%;
-    margin-top: 8px;
-    font: 13px ui-monospace, Menlo, monospace;
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--fg);
-    resize: vertical;
-  }
-  .hint { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+  label.setting input[type="text"] { width: 185px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin: 0; font-size: 13px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; word-break: break-all; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
   .tips { font-size: 12.5px; color: var(--muted); margin: 0; padding-left: 18px; }
   .tips li { margin: 4px 0; }
-  .hidden { display: none; }
+  .danger-btn {
+    align-self: flex-start;
+    padding: 6px 11px;
+    font: 13px/1.2 inherit;
+    border: 1px solid var(--err-line);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--danger);
+    cursor: pointer;
+  }
+  .hidden { display: none !important; }
   a { color: inherit; }
-  footer { margin-top: 16px; font-size: 12.5px; color: var(--muted); text-align: center; }
+  footer {
+    margin-top: 20px;
+    font-size: 12.5px;
+    color: var(--muted);
+    text-align: center;
+  }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <div>
-      <h1>Telemic · Send</h1>
-      <p class="sub" data-i18n="subtitle"></p>
+    <div class="brand">
+      <img class="brand-logo" src="assets/favicon.svg" alt="" width="34" height="34">
+      <div>
+        <h1>Telemic</h1>
+        <p class="sub" data-i18n="subtitle"></p>
+      </div>
     </div>
     <button type="button" class="lang-btn" id="langToggle" aria-label="Switch language">中文</button>
   </header>
@@ -186,78 +437,129 @@
     <div data-i18n="iosBody"></div>
   </div>
 
-  <div class="card" id="pairCard">
-    <div id="pairText" data-i18n="pairPrompt"></div>
-    <textarea id="link" rows="3" placeholder="https://send.telemic.app/#a=…&amp;t=…&amp;h=…"></textarea>
-    <div class="hint hidden" id="pairError"></div>
-  </div>
+  <!-- Pairing Card -->
+  <section class="card" id="pairCard">
+    <div class="row" style="margin-bottom: 4px">
+      <h2 class="pair-title" data-i18n="pairTitle"></h2>
+      <button type="button" class="btn-ghost hidden" id="cancelPairBtn" data-i18n="cancel"></button>
+    </div>
+    <p class="pair-desc" data-i18n="pairPrompt"></p>
 
-  <div class="card">
-    <div class="row">
+    <div class="pair-methods">
+      <div class="pair-link-block">
+        <form class="link-form" id="pairForm" novalidate>
+          <input type="text" class="link-input" id="link" autocomplete="off" spellcheck="false"
+            placeholder="https://send.telemic.app/#a=…&amp;t=…">
+          <button type="submit" class="btn-primary" id="connectLinkBtn" data-i18n="connectLink"></button>
+          <div class="field-err hidden" id="pairError"></div>
+        </form>
+      </div>
+
+      <div class="pair-divider"><span data-i18n="or"></span></div>
+
+      <div class="pair-qr-block">
+        <button type="button" class="btn-secondary" id="scanQrBtn">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h7"/>
+          </svg>
+          <span data-i18n="scanQr"></span>
+        </button>
+
+        <div class="scanner-box hidden" id="scannerBox">
+          <div class="scanner-stage">
+            <video id="qrVideo" playsinline muted autoplay></video>
+            <div class="scanner-reticle"></div>
+          </div>
+          <div class="scanner-bar">
+            <span id="scannerStatus"></span>
+            <button type="button" class="btn-ghost" id="stopScanBtn" data-i18n="cancel"></button>
+          </div>
+        </div>
+        <div class="field-err hidden" id="scannerError"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Primary Microphone Card -->
+  <section class="card hidden" id="micCard">
+    <div class="receiver-header">
       <div>
         <div class="target-name" id="targetName"></div>
-        <div class="target-addr" id="targetAddr"></div>
+        <div class="target-sub" id="targetSub"></div>
       </div>
-      <span class="badge" id="stateBadge"></span>
+      <div class="header-right">
+        <span class="badge" id="stateBadge"></span>
+        <button type="button" class="btn-ghost" id="switchBtn" data-i18n="switchReceiver"></button>
+      </div>
     </div>
-    <div class="actions" id="targetActions">
-      <button type="button" class="btn-link" id="switchBtn" data-i18n="switchReceiver"></button>
-      <button type="button" class="btn-link" id="clearBtn" data-i18n="clearReceiver"></button>
-    </div>
-    <div style="margin-top: 14px">
-      <button type="button" id="go" disabled></button>
-    </div>
+
+    <button type="button" class="btn-primary" id="go" disabled></button>
     <div class="meter"><i id="level"></i></div>
     <div id="status"></div>
     <div class="hint hidden" id="lnaHint" data-i18n="lnaHint"></div>
-  </div>
+  </section>
 
-  <div class="card">
-    <label class="setting">
-      <span data-i18n="deviceName"></span>
-      <input type="text" id="deviceName" maxlength="64" autocomplete="off">
-    </label>
-    <label class="setting">
-      <span data-i18n="frameSize"></span>
-      <select id="frame">
-        <option value="20">20 ms</option>
-        <option value="10">10 ms</option>
-      </select>
-    </label>
-    <label class="setting">
-      <span data-i18n="noiseSuppression"></span>
-      <input type="checkbox" id="ns">
-    </label>
-    <label class="setting">
-      <span data-i18n="autoGain"></span>
-      <input type="checkbox" id="agc">
-    </label>
-  </div>
+  <!-- Collapsible Advanced Settings & Diagnostics -->
+  <details class="advanced" id="advancedDetails">
+    <summary data-i18n="advanced"></summary>
+    <div class="adv-body">
+      <div>
+        <div class="adv-section-title" data-i18n="sectionAudio"></div>
+        <label class="setting">
+          <span data-i18n="deviceName"></span>
+          <input type="text" id="deviceName" maxlength="64" autocomplete="off">
+        </label>
+        <label class="setting">
+          <span data-i18n="frameSize"></span>
+          <select id="frame">
+            <option value="20">20 ms</option>
+            <option value="10">10 ms</option>
+          </select>
+        </label>
+        <label class="setting">
+          <span data-i18n="noiseSuppression"></span>
+          <input type="checkbox" id="ns">
+        </label>
+        <label class="setting">
+          <span data-i18n="autoGain"></span>
+          <input type="checkbox" id="agc">
+        </label>
+      </div>
 
-  <div class="card">
-    <dl>
-      <dt data-i18n="statRtt"></dt><dd id="rtt">–</dd>
-      <dt data-i18n="statQuicRtt"></dt><dd id="qrtt">–</dd>
-      <dt data-i18n="statSent"></dt><dd id="sent">–</dd>
-      <dt data-i18n="statReceived"></dt><dd id="rpk">–</dd>
-      <dt data-i18n="statRecovered"></dt><dd id="rrec">–</dd>
-      <dt data-i18n="statConcealed"></dt><dd id="rcon">–</dd>
-      <dt data-i18n="statLate"></dt><dd id="rlate">–</dd>
-      <dt data-i18n="statJitter"></dt><dd id="rjit">–</dd>
-      <dt data-i18n="statEncoder"></dt><dd id="enc">–</dd>
-    </dl>
-  </div>
+      <div>
+        <div class="adv-section-title" data-i18n="sectionDiagnostics"></div>
+        <dl>
+          <dt data-i18n="statReceiverAddr"></dt><dd id="targetAddr" class="mono">–</dd>
+          <dt data-i18n="statRtt"></dt><dd id="rtt">–</dd>
+          <dt data-i18n="statQuicRtt"></dt><dd id="qrtt">–</dd>
+          <dt data-i18n="statSent"></dt><dd id="sent">–</dd>
+          <dt data-i18n="statReceived"></dt><dd id="rpk">–</dd>
+          <dt data-i18n="statRecovered"></dt><dd id="rrec">–</dd>
+          <dt data-i18n="statConcealed"></dt><dd id="rcon">–</dd>
+          <dt data-i18n="statLate"></dt><dd id="rlate">–</dd>
+          <dt data-i18n="statJitter"></dt><dd id="rjit">–</dd>
+          <dt data-i18n="statEncoder"></dt><dd id="enc">–</dd>
+        </dl>
+      </div>
 
-  <div class="card">
-    <ul class="tips">
-      <li data-i18n="tipLna"></li>
-      <li data-i18n="tipIos"></li>
-      <li data-i18n="tipDirect"></li>
-    </ul>
-  </div>
+      <div>
+        <div class="adv-section-title" data-i18n="sectionNotes"></div>
+        <ul class="tips">
+          <li data-i18n="tipLna"></li>
+          <li data-i18n="tipIos"></li>
+          <li data-i18n="tipDirect"></li>
+        </ul>
+      </div>
+
+      <button type="button" class="danger-btn hidden" id="clearBtn" data-i18n="clearReceiver"></button>
+    </div>
+  </details>
 
   <footer>
-    <a href="https://telemic.app">telemic.app</a>
+    <a href="https://telemic.app">telemic.app</a> · <span data-i18n="footerNote"></span>
   </footer>
 </main>
 <script type="module" src="app.js"></script>
