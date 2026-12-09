@@ -1,0 +1,123 @@
+---
+import ExternalLink from "@lucide/astro/icons/external-link";
+import Mic from "@lucide/astro/icons/mic";
+import MicOff from "@lucide/astro/icons/mic-off";
+import QrCode from "@lucide/astro/icons/qr-code";
+import Volume2 from "@lucide/astro/icons/volume-2";
+import { sendUrl } from "../site";
+import type { SiteLocale } from "../i18n";
+
+interface Props {
+  locale: SiteLocale;
+  openByDefault?: boolean;
+}
+
+const { locale: t, openByDefault = true } = Astro.props;
+const p = t.popover;
+---
+
+<aside
+  class:list={["telemic-popover", { "is-closed": !openByDefault }]}
+  id="telemicPopover"
+  aria-label={p.appName}
+  data-status-live={p.statusLive}
+  data-status-ready={p.statusReady}
+  data-status-mic={p.statusMicLive}
+  data-sender-demo={p.senderDeviceDemo}
+  data-sender-mic={p.senderDeviceMic}
+  data-meta-demo={p.senderMetaDemo}
+  data-meta-mic={p.senderMetaMic}
+  data-try-mic={p.tryMic}
+  data-stop-mic={p.stopMic}
+  data-mic-denied={p.micDenied}
+  data-qr-show={p.qrToggleShow}
+  data-qr-hide={p.qrToggleHide}
+>
+  <div class="pp-header">
+    <div class="pp-title-group">
+      <img src="/assets/favicon.svg" alt="" width="22" height="22" class="pp-icon" />
+      <span class="pp-name">{p.appName}</span>
+    </div>
+    <span class="pp-pill is-live" id="ppStatusPill">
+      <span class="pp-pill-dot" aria-hidden="true"></span>
+      <span id="ppStatusText">{p.statusLive}</span>
+    </span>
+  </div>
+
+  <div class="pp-segment" role="tablist" aria-label="Mode">
+    <button type="button" class="pp-seg-btn is-active" role="tab" aria-selected="true" data-pp-mode="receive">
+      {p.modeReceive}
+    </button>
+    <button type="button" class="pp-seg-btn" role="tab" aria-selected="false" data-pp-mode="send">
+      {p.modeSend}
+    </button>
+  </div>
+
+  <div class="pp-panel" id="ppReceivePanel">
+    <div class="pp-sender-card">
+      <div class="pp-sender-top">
+        <span class="pp-sender-name" id="ppSenderName">{p.senderDeviceDemo}</span>
+        <span class="pp-demo-tag">{p.demoTag}</span>
+      </div>
+      <div class="pp-sender-meta" id="ppSenderMeta">{p.senderMetaDemo}</div>
+
+      <div class="pp-meter-wrap">
+        <div class="pp-meter-head">
+          <span class="pp-meter-label">
+            <Volume2 class="pp-mini-icon" aria-hidden="true" />
+            {p.inputLevel}
+          </span>
+          <span class="pp-meter-db" id="ppMeterDb">-14 dB</span>
+        </div>
+        <div class="pp-meter-track" aria-hidden="true">
+          <div class="pp-meter-fill" id="ppMeterFill"></div>
+        </div>
+      </div>
+
+      <div class="pp-sys-input">
+        <span class="pp-sys-label">{p.systemInputLabel}</span>
+        <span class="pp-sys-device">
+          <span class="pp-sys-dot" aria-hidden="true"></span>
+          {p.systemInputName}
+        </span>
+      </div>
+    </div>
+
+    <div class="pp-actions">
+      <button type="button" class="pp-btn pp-btn-primary" id="ppMicBtn" aria-pressed="false">
+        <Mic class="pp-btn-icon" id="ppMicIconOn" aria-hidden="true" />
+        <MicOff class="pp-btn-icon hidden" id="ppMicIconOff" aria-hidden="true" />
+        <span id="ppMicBtnText">{p.tryMic}</span>
+      </button>
+
+      <button type="button" class="pp-btn pp-btn-ghost" id="ppQrBtn" aria-expanded="false" aria-controls="ppQrBox">
+        <QrCode class="pp-btn-icon" aria-hidden="true" />
+        <span id="ppQrBtnText">{p.qrToggleShow}</span>
+      </button>
+    </div>
+
+    <p class="pp-hint" id="ppMicHint">{p.micHint}</p>
+
+    <div class="pp-qr-box hidden" id="ppQrBox">
+      <div class="pp-qr-code" aria-hidden="true">
+        <svg viewBox="0 0 21 21" width="108" height="108" shape-rendering="crispEdges">
+          <rect width="21" height="21" fill="#ffffff" />
+          <path fill="#10131a" d="M1,1h7v7h-7zM2,2v5h5v-5zM3,3h3v3h-3zM13,1h7v7h-7zM14,2v5h5v-5zM15,3h3v3h-3zM1,13h7v7h-7zM2,14v5h5v-5zM3,15h3v3h-3zM9,1h1v2h-1zM11,2h1v3h-1zM9,5h2v1h-2zM1,9h2v1h-2zM4,9h3v1h-3zM9,7h1v3h-1zM11,8h2v2h-2zM14,9h2v1h-2zM17,9h3v1h-3zM9,11h3v1h-3zM13,11h1v2h-1zM16,11h2v2h-2zM19,12h1v3h-1zM9,13h1v3h-1zM11,14h2v2h-2zM14,14h2v1h-2zM17,15h2v2h-2zM9,17h2v2h-2zM12,18h2v2h-2zM15,17h1v3h-1zM18,18h2v2h-2z" />
+        </svg>
+      </div>
+      <p class="pp-qr-caption">{p.qrCaption}</p>
+      <a class="pp-send-link" href={sendUrl} target="_blank" rel="noopener">
+        <span>{p.openSendApp}</span>
+        <ExternalLink class="pp-mini-icon" aria-hidden="true" />
+      </a>
+    </div>
+  </div>
+
+  <div class="pp-panel hidden" id="ppSendPanel">
+    <p class="pp-send-note">{p.sendModeNote}</p>
+    <a class="pp-btn pp-btn-primary" href={sendUrl} target="_blank" rel="noopener">
+      <ExternalLink class="pp-btn-icon" aria-hidden="true" />
+      <span>{p.openSendApp}</span>
+    </a>
+  </div>
+</aside>

@@ -1,40 +1,67 @@
 ---
 import { Font } from "astro:assets";
+import ChevronDown from "@lucide/astro/icons/chevron-down";
+import Globe from "@lucide/astro/icons/globe";
+import Menu from "@lucide/astro/icons/menu";
+import Radio from "@lucide/astro/icons/radio";
 import "../styles/global.css";
-import { repo, pages } from "../site";
+import { repo, download } from "../site";
+import { getLocale, type LocaleCode } from "../i18n";
+import TelemicPopover from "../components/TelemicPopover.astro";
 
 interface Props {
   title: string;
   description?: string;
   noindex?: boolean;
-  /** schema.org structured data, written into the page as JSON-LD. */
   schema?: object;
   ogType?: "website" | "article";
+  locale?: LocaleCode;
+  isDesktopHome?: boolean;
+  /** Whether to show bilingual hreflang tags (true for / and /zh/). */
+  bilingual?: boolean;
 }
 
-const { title, description, noindex = false, schema, ogType = "website" } = Astro.props;
-// Absolute once `site` is set in astro.config.mjs; crawlers need absolute URLs.
+const {
+  title,
+  description,
+  noindex = false,
+  schema,
+  ogType = "website",
+  locale = "en",
+  isDesktopHome = false,
+  bilingual = false,
+} = Astro.props;
+
+const t = getLocale(locale);
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogImage = new URL("/assets/og-image.png", Astro.site).href;
-// "<" escaped so the JSON can never close its <script> tag.
+const enUrl = new URL("/", Astro.site).href;
+const zhUrl = new URL("/zh/", Astro.site).href;
 const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={t.htmlLang} data-locale={t.code} data-desktop-home={isDesktopHome ? "true" : "false"}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {bilingual && (
+      <>
+        <link rel="alternate" hreflang="en" href={enUrl} />
+        <link rel="alternate" hreflang="zh-Hans" href={zhUrl} />
+        <link rel="alternate" hreflang="x-default" href={enUrl} />
+      </>
+    )}
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f7f9fc" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0c0f14" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eef3fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)" />
 
     <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="Telemic" />
-    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale" content={t.ogLocale} />
     {!noindex && <meta property="og:url" content={canonical} />}
     <meta property="og:title" content={title} />
     {description && <meta property="og:description" content={description} />}
@@ -54,34 +81,128 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
     <Font cssVariable="--font-inter" preload />
     {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
   </head>
-  <body>
-    <header class="nav">
-      <div class="nav-inner wrap">
-        <a class="brand" href="/">
-          <img src="/assets/favicon.svg" alt="" width="28" height="28" />
-          <span class="brand-text">Telemic<small>by peakviber</small></span>
+  <body class:list={["os-body", isDesktopHome ? "is-desktop-home" : "is-article-page"]}>
+    <header class="menubar" role="banner">
+      <div class="menubar-left">
+        <a
+          class="mb-brand"
+          href={t.homePath}
+          data-open-window={isDesktopHome ? "overview" : undefined}
+        >
+          <img src="/assets/favicon.svg" alt="" width="16" height="16" />
+          <span>{t.menu.brand}</span>
         </a>
-        <nav class="nav-links">
-          <a href="/#setup">Set up</a>
-          <a href="/#faq">FAQ</a>
-          <a href="/how-it-works/">How it works</a>
-          <a href={repo}>GitHub</a>
+
+        <nav class="mb-nav" aria-label="Main">
+          {isDesktopHome ? (
+            <>
+              <button type="button" class="mb-item" data-open-window="browser-send">{t.menu.browserSend}</button>
+              <button type="button" class="mb-item" data-open-window="setup">{t.menu.setup}</button>
+              <button type="button" class="mb-item" data-open-window="rdp">{t.menu.guide}</button>
+              <button type="button" class="mb-item" data-open-window="compare">{t.menu.compare}</button>
+              <button type="button" class="mb-item" data-open-window="faq">{t.menu.faq}</button>
+              <a class="mb-item" href="/how-it-works/">{t.menu.howItWorks}</a>
+              <a class="mb-item" href={repo} target="_blank" rel="noopener">{t.menu.github}</a>
+            </>
+          ) : (
+            <>
+              <a class="mb-item" href={t.homePath}>{t.menu.overview}</a>
+              <a class="mb-item" href="/guides/remote-desktop-microphone-mac/">{t.menu.guide}</a>
+              <a class="mb-item" href="/compare/sonobus-blackhole/">{t.menu.compare}</a>
+              <a class="mb-item" href="/how-it-works/">{t.menu.howItWorks}</a>
+              <a class="mb-item" href={repo} target="_blank" rel="noopener">{t.menu.github}</a>
+            </>
+          )}
         </nav>
+      </div>
+
+      <div class="menubar-right">
+        <a class="mb-download" href={download}>{t.menu.download}</a>
+
+        <button
+          type="button"
+          class="mb-status-btn"
+          id="menubarPopoverBtn"
+          aria-expanded={isDesktopHome ? "true" : "false"}
+          aria-controls="telemicPopover"
+          aria-label={t.menu.togglePopover}
+          title={t.menu.togglePopover}
+        >
+          <Radio class="mb-icon" aria-hidden="true" />
+          <span class="mb-live-dot" id="menubarLiveDot" aria-hidden="true"></span>
+        </button>
+
+        <div class="mb-lang-wrap" id="langMenuWrap">
+          <button
+            type="button"
+            class="mb-status-btn mb-lang-btn"
+            id="langMenuBtn"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-label={t.menu.language}
+            title={t.menu.language}
+          >
+            <Globe class="mb-icon" aria-hidden="true" />
+            <span class="mb-lang-code">{t.code === "zh" ? "中文" : "EN"}</span>
+            <ChevronDown class="mb-caret" aria-hidden="true" />
+          </button>
+          <div class="mb-dropdown hidden" id="langMenu" role="menu">
+            <a href="/" role="menuitem" aria-current={t.code === "en" ? "page" : undefined} class:list={[{ active: t.code === "en" }]}>
+              English
+            </a>
+            <a href="/zh/" role="menuitem" aria-current={t.code === "zh" ? "page" : undefined} class:list={[{ active: t.code === "zh" }]}>
+              简体中文
+            </a>
+          </div>
+        </div>
+
+        <span class="mb-clock" id="menubarClock" aria-hidden="true">Wed 9:41</span>
+
+        <button
+          type="button"
+          class="mb-status-btn mb-mobile-trigger"
+          id="mobileMenuBtn"
+          aria-expanded="false"
+          aria-controls="mobileNavDrawer"
+          aria-label={t.menu.openMenu}
+        >
+          <Menu class="mb-icon" aria-hidden="true" />
+        </button>
       </div>
     </header>
 
-    <main>
+    <div class="mobile-drawer hidden" id="mobileNavDrawer">
+      {isDesktopHome ? (
+        <>
+          <a href="#win-overview" data-mobile-close>{t.menu.overview}</a>
+          <a href="#win-browser-send" data-mobile-close>{t.menu.browserSend}</a>
+          <a href="#win-setup" data-mobile-close>{t.menu.setup}</a>
+          <a href="#win-rdp" data-mobile-close>{t.menu.guide}</a>
+          <a href="#win-compare" data-mobile-close>{t.menu.compare}</a>
+          <a href="#win-faq" data-mobile-close>{t.menu.faq}</a>
+          <a href="/how-it-works/">{t.menu.howItWorks}</a>
+          <a href={repo} target="_blank" rel="noopener">{t.menu.github}</a>
+        </>
+      ) : (
+        <>
+          <a href={t.homePath}>{t.menu.overview}</a>
+          <a href="/guides/remote-desktop-microphone-mac/">{t.menu.guide}</a>
+          <a href="/compare/sonobus-blackhole/">{t.menu.compare}</a>
+          <a href="/how-it-works/">{t.menu.howItWorks}</a>
+          <a href={repo} target="_blank" rel="noopener">{t.menu.github}</a>
+        </>
+      )}
+    </div>
+
+    <TelemicPopover locale={t} openByDefault={isDesktopHome} />
+
+    <main class="os-main">
       <slot />
     </main>
 
-    <footer class="footer wrap">
-      <span>© {new Date().getFullYear()} Telemic</span>
-      <nav>
-        {pages.map(({ path, title }) => <a href={path}>{title}</a>)}
-        <a href={repo}>GitHub</a>
-        <a href={`${repo}/releases`}>Releases</a>
-        <a href={`${repo}/blob/main/LICENSE`}>License</a>
-      </nav>
-    </footer>
+    <script>
+      import { initDesktop } from "../lib/desktop";
+      initDesktop();
+    </script>
   </body>
 </html>

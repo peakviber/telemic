@@ -3,9 +3,24 @@ import Base from "../layouts/Base.astro";
 ---
 
 <Base title="Not found — Telemic" noindex>
-  <section class="hero wrap">
-    <h1>Page not found</h1>
-    <p class="lead">That page doesn't exist.</p>
-    <div class="cta"><a class="button" href="/">Back to Telemic</a></div>
-  </section>
+  <div class="article-stage">
+    <section class="article-window" style="max-width: 520px; text-align: center;">
+      <div class="article-bar">
+        <div class="win-lights" aria-hidden="true">
+          <a href="/" class="light light-close" aria-label="Back to Desktop"></a>
+          <span class="light light-min"></span>
+          <span class="light light-max"></span>
+        </div>
+        <span class="win-title">404 — Not found</span>
+        <span></span>
+      </div>
+      <div class="article-content">
+        <h1>Page not found</h1>
+        <p class="lead" style="margin-bottom: 22px;">That page doesn't exist.</p>
+        <div class="hero-cta" style="justify-content: center;">
+          <a class="btn btn-primary" href="/">Back to Telemic</a>
+        </div>
+      </div>
+    </section>
+  </div>
 </Base>

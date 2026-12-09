@@ -1,0 +1,480 @@
+---
+import ArrowLeftRight from "@lucide/astro/icons/arrow-left-right";
+import BookOpen from "@lucide/astro/icons/book-open";
+import Check from "@lucide/astro/icons/check";
+import Copy from "@lucide/astro/icons/copy";
+import Download from "@lucide/astro/icons/download";
+import ExternalLink from "@lucide/astro/icons/external-link";
+import CircleQuestionMark from "@lucide/astro/icons/circle-question-mark";
+import Laptop from "@lucide/astro/icons/laptop";
+import Monitor from "@lucide/astro/icons/monitor";
+import Pencil from "@lucide/astro/icons/pencil";
+import Smartphone from "@lucide/astro/icons/smartphone";
+import Terminal from "@lucide/astro/icons/terminal";
+import X from "@lucide/astro/icons/x";
+import Base from "../layouts/Base.astro";
+import { brew, download, repo, sendUrl, url } from "../site";
+import { getLocale, type LocaleCode } from "../i18n";
+
+interface Props {
+  locale: LocaleCode;
+}
+
+const { locale } = Astro.props;
+const t = getLocale(locale);
+const pageUrl = new URL(t.homePath, url).href;
+const appId = `${url}/#app`;
+
+const schema = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", "@id": `${url}/#website`, name: "Telemic", url: `${url}/` },
+    {
+      "@type": "SoftwareApplication",
+      "@id": appId,
+      name: "Telemic",
+      description: t.summary,
+      url: pageUrl,
+      inLanguage: t.htmlLang,
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: t.platforms,
+      downloadUrl: new URL(download, url).href,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      isAccessibleForFree: true,
+      license: `${repo}/blob/main/LICENSE`,
+      sameAs: [repo],
+      publisher: { "@type": "Organization", name: "peakviber", url: "https://github.com/peakviber" },
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${pageUrl}#faq`,
+      inLanguage: t.htmlLang,
+      about: { "@id": appId },
+      mainEntity: t.faq.items.map(({ q, a }) => ({
+        "@type": "Question",
+        name: q,
+        acceptedAnswer: { "@type": "Answer", text: a },
+      })),
+    },
+  ],
+};
+---
+
+<Base title={t.title} description={t.description} {schema} {locale} isDesktopHome bilingual>
+  <div class="desktop-stage" id="desktopStage">
+    <!-- Desktop icons (left column on desktop) -->
+    <nav class="desktop-icons" aria-label="Desktop shortcuts">
+      <button type="button" class="desk-icon" data-open-window="overview">
+        <span class="desk-tile desk-tile-brand">
+          <img src="/assets/favicon.svg" alt="" width="34" height="34" />
+        </span>
+        <span class="desk-label">{t.desktopIcons.overview}</span>
+      </button>
+
+      <button type="button" class="desk-icon" data-open-window="browser-send">
+        <span class="desk-tile desk-tile-teal">
+          <Smartphone aria-hidden="true" />
+        </span>
+        <span class="desk-label">{t.desktopIcons.browserSend}</span>
+      </button>
+
+      <button type="button" class="desk-icon" data-open-window="setup">
+        <span class="desk-tile desk-tile-indigo">
+          <Terminal aria-hidden="true" />
+        </span>
+        <span class="desk-label">{t.desktopIcons.setup}</span>
+      </button>
+
+      <button type="button" class="desk-icon" data-open-window="rdp">
+        <span class="desk-tile desk-tile-amber">
+          <Monitor aria-hidden="true" />
+        </span>
+        <span class="desk-label">{t.desktopIcons.guide}</span>
+      </button>
+
+      <button type="button" class="desk-icon" data-open-window="compare">
+        <span class="desk-tile desk-tile-violet">
+          <ArrowLeftRight aria-hidden="true" />
+        </span>
+        <span class="desk-label">{t.desktopIcons.compare}</span>
+      </button>
+
+      <a class="desk-icon" href="/how-it-works/">
+        <span class="desk-tile desk-tile-slate">
+          <BookOpen aria-hidden="true" />
+        </span>
+        <span class="desk-label">{t.desktopIcons.howItWorks}</span>
+      </a>
+
+      <button type="button" class="desk-icon" data-open-window="faq">
+        <span class="desk-tile desk-tile-emerald">
+          <CircleQuestionMark aria-hidden="true" />
+        </span>
+        <span class="desk-label">{t.desktopIcons.faq}</span>
+      </button>
+    </nav>
+
+    <!-- Windows layer -->
+    <div class="windows-layer" id="windowsLayer">
+      <!-- 1. Overview (default open on desktop) -->
+      <section
+        class="os-window is-open is-focused win-overview"
+        id="win-overview"
+        data-window="overview"
+        aria-labelledby="win-overview-title"
+      >
+        <div class="win-bar" data-drag-handle>
+          <div class="win-lights">
+            <button type="button" class="light light-close" data-close-window="overview" aria-label="Close"></button>
+            <button type="button" class="light light-min" data-close-window="overview" aria-label="Minimize"></button>
+            <button type="button" class="light light-max" data-toggle-expand="overview" aria-label="Expand"></button>
+          </div>
+          <span class="win-title" id="win-overview-title">{t.hero.windowTitle}</span>
+          <span class="win-bar-spacer" aria-hidden="true"></span>
+        </div>
+
+        <div class="win-body win-body-hero">
+          <div class="hero-top">
+            <span class="hero-badge">{t.hero.badge}</span>
+            <h1>
+              {t.hero.headlineLine1}<br />
+              <span class="grad">{t.hero.headlineLine2}</span>
+            </h1>
+            <p class="hero-lead">{t.hero.lead}</p>
+            <div class="hero-cta">
+              <a class="btn btn-primary" href={download}>
+                <Download class="btn-icon" aria-hidden="true" />
+                <span>{t.hero.primaryCta}</span>
+              </a>
+              <button type="button" class="btn btn-secondary" data-open-window="browser-send">
+                <Smartphone class="btn-icon" aria-hidden="true" />
+                <span>{t.hero.secondaryCta}</span>
+              </button>
+            </div>
+            <p class="hero-fine">{t.hero.fine}</p>
+          </div>
+
+          <div class="brew-bar">
+            <span class="brew-label">{t.hero.brewHint}</span>
+            <div class="command">
+              <pre><code>{brew}</code></pre>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy={brew}
+                data-copy-label={t.hero.copy}
+                data-copied-label={t.hero.copied}
+              >
+                <Copy class="copy-icon" aria-hidden="true" />
+                <Check class="check-icon hidden" aria-hidden="true" />
+                <span>{t.hero.copy}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="hero-highlights">
+            {t.hero.highlights.map((item) => (
+              <div class="highlight-card">
+                <h2>{item.title}</h2>
+                <p>{item.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Browser Send window -->
+      <section
+        class="os-window win-browser-send"
+        id="win-browser-send"
+        data-window="browser-send"
+        aria-labelledby="win-browser-send-title"
+      >
+        <div class="win-bar" data-drag-handle>
+          <div class="win-lights">
+            <button type="button" class="light light-close" data-close-window="browser-send" aria-label="Close"></button>
+            <button type="button" class="light light-min" data-close-window="browser-send" aria-label="Minimize"></button>
+            <button type="button" class="light light-max" data-toggle-expand="browser-send" aria-label="Expand"></button>
+          </div>
+          <span class="win-title" id="win-browser-send-title">{t.browserSend.windowTitle}</span>
+          <span class="win-bar-spacer" aria-hidden="true"></span>
+        </div>
+
+        <div class="win-body">
+          <div class="bs-layout">
+            <div class="bs-copy">
+              <span class="kicker">{t.browserSend.kicker}</span>
+              <h2>{t.browserSend.heading}</h2>
+              <p class="win-lead">{t.browserSend.lead}</p>
+              <ol class="bs-steps">
+                {t.browserSend.steps.map((s) => (
+                  <li>
+                    <strong>{s.title}</strong>
+                    <span>{s.text}</span>
+                  </li>
+                ))}
+              </ol>
+              <p class="win-note">{t.browserSend.iosNote}</p>
+              <div class="win-actions">
+                <a class="btn btn-primary" href={sendUrl} target="_blank" rel="noopener">
+                  <span>{t.browserSend.openCta}</span>
+                  <ExternalLink class="btn-icon" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            <!-- Live-styled send.telemic.app preview -->
+            <div class="bs-preview" aria-hidden="true">
+              <div class="bs-browser-chrome">
+                <span class="bs-url">send.telemic.app</span>
+              </div>
+              <div class="bs-card">
+                <div class="bs-card-head">
+                  <div class="bs-rwrap">
+                    <span class="bs-rname">{t.browserSend.cardReceiver}</span>
+                    <span class="bs-live-pill">
+                      <span class="pp-pill-dot"></span>
+                      {t.browserSend.cardStatus}
+                    </span>
+                  </div>
+                  <div class="bs-head-icons">
+                    <ArrowLeftRight class="bs-mini-svg" />
+                    <X class="bs-mini-svg" />
+                  </div>
+                </div>
+                <div class="bs-stop-btn">{t.browserSend.cardStop}</div>
+                <div class="bs-meter-track">
+                  <div class="bs-meter-fill" id="bsPreviewMeter"></div>
+                </div>
+                <div class="bs-stats">{t.browserSend.cardStats}</div>
+                <div class="bs-device-row">
+                  <span>{t.browserSend.cardDeviceLabel}</span>
+                  <span class="bs-device-val">
+                    {t.browserSend.cardDeviceName}
+                    <Pencil class="bs-mini-svg" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Setup window -->
+      <section
+        class="os-window win-setup"
+        id="win-setup"
+        data-window="setup"
+        aria-labelledby="win-setup-title"
+      >
+        <div class="win-bar" data-drag-handle>
+          <div class="win-lights">
+            <button type="button" class="light light-close" data-close-window="setup" aria-label="Close"></button>
+            <button type="button" class="light light-min" data-close-window="setup" aria-label="Minimize"></button>
+            <button type="button" class="light light-max" data-toggle-expand="setup" aria-label="Expand"></button>
+          </div>
+          <span class="win-title" id="win-setup-title">{t.setup.windowTitle}</span>
+          <span class="win-bar-spacer" aria-hidden="true"></span>
+        </div>
+
+        <div class="win-body">
+          <h2>{t.setup.heading}</h2>
+          <p class="win-lead">{t.setup.lead}</p>
+
+          <ol class="setup-steps">
+            {t.setup.steps.map((step, i) => (
+              <li class="setup-step">
+                <span class="step-num">{i + 1}</span>
+                <h3>{step.title}</h3>
+                <p>{step.text}</p>
+                <span class="step-detail">{step.detail}</span>
+              </li>
+            ))}
+          </ol>
+
+          <div class="win-actions">
+            <a class="btn btn-primary" href={download}>
+              <Download class="btn-icon" aria-hidden="true" />
+              <span>{t.hero.primaryCta}</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Remote Desktop window -->
+      <section
+        class="os-window win-rdp"
+        id="win-rdp"
+        data-window="rdp"
+        aria-labelledby="win-rdp-title"
+      >
+        <div class="win-bar" data-drag-handle>
+          <div class="win-lights">
+            <button type="button" class="light light-close" data-close-window="rdp" aria-label="Close"></button>
+            <button type="button" class="light light-min" data-close-window="rdp" aria-label="Minimize"></button>
+            <button type="button" class="light light-max" data-toggle-expand="rdp" aria-label="Expand"></button>
+          </div>
+          <span class="win-title" id="win-rdp-title">{t.rdp.windowTitle}</span>
+          <span class="win-bar-spacer" aria-hidden="true"></span>
+        </div>
+
+        <div class="win-body">
+          <h2>{t.rdp.heading}</h2>
+          <p class="win-lead">{t.rdp.lead}</p>
+
+          <div class="rdp-diagram" aria-hidden="true">
+            <div class="rdp-node">
+              <Laptop class="rdp-node-icon" />
+              <span>{t.rdp.diagramLocal}</span>
+            </div>
+            <div class="rdp-link">
+              <span class="rdp-tunnel">{t.rdp.diagramTunnel}</span>
+              <div class="rdp-dots"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="rdp-node">
+              <Monitor class="rdp-node-icon" />
+              <span>{t.rdp.diagramRemote}</span>
+            </div>
+          </div>
+
+          <ul class="rdp-points">
+            {t.rdp.points.map((point) => <li>{point}</li>)}
+          </ul>
+
+          <div class="win-actions">
+            <a class="btn btn-secondary" href="/guides/remote-desktop-microphone-mac/">
+              <BookOpen class="btn-icon" aria-hidden="true" />
+              <span>{t.rdp.readGuide}</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Compare window -->
+      <section
+        class="os-window win-compare"
+        id="win-compare"
+        data-window="compare"
+        aria-labelledby="win-compare-title"
+      >
+        <div class="win-bar" data-drag-handle>
+          <div class="win-lights">
+            <button type="button" class="light light-close" data-close-window="compare" aria-label="Close"></button>
+            <button type="button" class="light light-min" data-close-window="compare" aria-label="Minimize"></button>
+            <button type="button" class="light light-max" data-toggle-expand="compare" aria-label="Expand"></button>
+          </div>
+          <span class="win-title" id="win-compare-title">{t.compare.windowTitle}</span>
+          <span class="win-bar-spacer" aria-hidden="true"></span>
+        </div>
+
+        <div class="win-body">
+          <h2>{t.compare.title}</h2>
+          <p class="win-lead">{t.compare.intro}</p>
+
+          <div class="table-scroll" role="region" aria-labelledby="win-compare-title" tabindex="0">
+            <table class="compare">
+              <thead>
+                <tr>
+                  <td></td>
+                  <th scope="col">{t.compare.colTelemic}</th>
+                  <th scope="col">{t.compare.colOther}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {t.compare.rows.map(({ label, telemic, other }) => (
+                  <tr>
+                    <th scope="row">{label}</th>
+                    <td>{telemic}</td>
+                    <td>{other}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p class="win-more">
+            <a href="/compare/sonobus-blackhole/">{t.compare.fullLink} →</a>
+          </p>
+        </div>
+      </section>
+
+      <!-- 6. FAQ window (all 14 items in DOM for SEO & FAQPage schema) -->
+      <section
+        class="os-window win-faq"
+        id="win-faq"
+        data-window="faq"
+        aria-labelledby="win-faq-title"
+      >
+        <div class="win-bar" data-drag-handle>
+          <div class="win-lights">
+            <button type="button" class="light light-close" data-close-window="faq" aria-label="Close"></button>
+            <button type="button" class="light light-min" data-close-window="faq" aria-label="Minimize"></button>
+            <button type="button" class="light light-max" data-toggle-expand="faq" aria-label="Expand"></button>
+          </div>
+          <span class="win-title" id="win-faq-title">{t.faq.windowTitle}</span>
+          <span class="win-bar-spacer" aria-hidden="true"></span>
+        </div>
+
+        <div class="win-body">
+          <h2>{t.faq.heading}</h2>
+          <div class="faq">
+            {t.faq.items.map(({ q, a }) => (
+              <details>
+                <summary><h3>{q}</h3></summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom macOS Dock (desktop) -->
+    <nav class="os-dock" aria-label="Dock">
+      <button type="button" class="dock-item is-open" data-open-window="overview" data-dock-for="overview" aria-label={t.menu.overview} title={t.menu.overview}>
+        <img src="/assets/favicon.svg" alt="" width="28" height="28" />
+        <span class="dock-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="dock-item" data-open-window="browser-send" data-dock-for="browser-send" aria-label={t.menu.browserSend} title={t.menu.browserSend}>
+        <span class="dock-tile desk-tile-teal"><Smartphone aria-hidden="true" /></span>
+        <span class="dock-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="dock-item" data-open-window="setup" data-dock-for="setup" aria-label={t.menu.setup} title={t.menu.setup}>
+        <span class="dock-tile desk-tile-indigo"><Terminal aria-hidden="true" /></span>
+        <span class="dock-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="dock-item" data-open-window="rdp" data-dock-for="rdp" aria-label={t.menu.guide} title={t.menu.guide}>
+        <span class="dock-tile desk-tile-amber"><Monitor aria-hidden="true" /></span>
+        <span class="dock-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="dock-item" data-open-window="compare" data-dock-for="compare" aria-label={t.menu.compare} title={t.menu.compare}>
+        <span class="dock-tile desk-tile-violet"><ArrowLeftRight aria-hidden="true" /></span>
+        <span class="dock-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="dock-item" data-open-window="faq" data-dock-for="faq" aria-label={t.menu.faq} title={t.menu.faq}>
+        <span class="dock-tile desk-tile-emerald"><CircleQuestionMark aria-hidden="true" /></span>
+        <span class="dock-dot" aria-hidden="true"></span>
+      </button>
+
+      <span class="dock-sep" aria-hidden="true"></span>
+
+      <a class="dock-item" href="/how-it-works/" aria-label={t.menu.howItWorks} title={t.menu.howItWorks}>
+        <span class="dock-tile desk-tile-slate"><BookOpen aria-hidden="true" /></span>
+      </a>
+      <a class="dock-item" href={download} aria-label={t.menu.download} title={t.menu.download}>
+        <span class="dock-tile desk-tile-blue"><Download aria-hidden="true" /></span>
+      </a>
+    </nav>
+
+    <!-- Mobile / crawler footer -->
+    <footer class="os-footer">
+      <span>© {new Date().getFullYear()} {t.footer.copyright}</span>
+      <nav aria-label="Footer">
+        {t.pages.map(({ path, shortTitle }) => <a href={path}>{shortTitle}</a>)}
+        <a href={repo} target="_blank" rel="noopener">{t.menu.github}</a>
+        <a href={`${repo}/releases`} target="_blank" rel="noopener">{t.footer.releases}</a>
+        <a href={`${repo}/blob/main/LICENSE`} target="_blank" rel="noopener">{t.footer.license}</a>
+      </nav>
+    </footer>
+  </div>
+</Base>

@@ -14,5 +14,8 @@
   },
   "overrides": {
     "ws": "^8.23.1"
+  },
+  "dependencies": {
+    "@lucide/astro": "^1.89.0"
   }
 }

@@ -1,5 +1,7 @@
 ---
-// A long-form page: guide, comparison or reference. Marked up as a schema.org TechArticle about the app.
+// A long-form page: guide, comparison or reference. Rendered inside a macOS document window.
+import ArrowLeft from "@lucide/astro/icons/arrow-left";
+import Download from "@lucide/astro/icons/download";
 import Base from "./Base.astro";
 import { url, repo, download, downloadLabel } from "../site";
 
@@ -39,25 +41,43 @@ const schema = {
 ---
 
 <Base title={`${title} | Telemic`} {description} {schema} ogType="article">
-  <article class="article wrap">
-    <header>
-      <p class="crumb"><a href="/">Telemic</a> /</p>
-      <h1>{heading}</h1>
-      <p class="lead">{lead}</p>
-    </header>
-    <div class="prose">
-      <slot />
-    </div>
-  </article>
-
-  <section class="wrap">
-    <div class="closing">
-      <h2>Try Telemic</h2>
-      <p>Free and open source. Install it on the receiving Mac, then send from another Mac or any browser.</p>
-      <div class="cta">
-        <a class="button" href={download}>{downloadLabel}</a>
-        <a class="button secondary" href={repo}>View source</a>
+  <div class="article-stage">
+    <article class="article-window">
+      <div class="article-bar">
+        <div class="win-lights" aria-hidden="true">
+          <a href="/" class="light light-close" title="Back to Desktop" aria-label="Back to Desktop"></a>
+          <span class="light light-min"></span>
+          <span class="light light-max"></span>
+        </div>
+        <span class="win-title">{title}</span>
+        <a class="article-back" href="/">
+          <ArrowLeft class="mb-icon" aria-hidden="true" />
+          <span>Desktop</span>
+        </a>
       </div>
-    </div>
-  </section>
+
+      <div class="article-content">
+        <header>
+          <p class="crumb"><a href="/">Telemic</a> /</p>
+          <h1>{heading}</h1>
+          <p class="lead">{lead}</p>
+        </header>
+        <div class="prose">
+          <slot />
+        </div>
+
+        <section class="article-closing">
+          <h2>Try Telemic</h2>
+          <p>Free and open source. Install it on the receiving Mac, then send from another Mac or any browser.</p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href={download}>
+              <Download class="btn-icon" aria-hidden="true" />
+              <span>{downloadLabel}</span>
+            </a>
+            <a class="btn btn-secondary" href={repo} target="_blank" rel="noopener">View source</a>
+          </div>
+        </section>
+      </div>
+    </article>
+  </div>
 </Base>
