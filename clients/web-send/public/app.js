@@ -1002,6 +1002,7 @@ function createSenderSession() {
   function handleControlMessage(msg) {
     if (msg.type === "status") {
       let targetChanged = false;
+      let certHashesChanged = false;
       const certHashes = normalizeCertHashes(msg.cert_hashes);
       if (
         certHashes.length &&
@@ -1011,6 +1012,7 @@ function createSenderSession() {
         target.certHashB64Url = certHashes[0];
         target.certHash = decodeBase64Url(certHashes[0]);
         targetChanged = true;
+        certHashesChanged = true;
       }
       if (
         Number.isSafeInteger(msg.cert_hashes_valid_until) &&
@@ -1031,6 +1033,9 @@ function createSenderSession() {
           target.deviceToken = msg.device_token;
           targetChanged = true;
         }
+      }
+      if (certHashesChanged && location.hash) {
+        history.replaceState(null, "", buildPairingFragment(target));
       }
       if (targetChanged) {
         saveReceiver(target);

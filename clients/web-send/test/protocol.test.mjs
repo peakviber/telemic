@@ -224,7 +224,30 @@ describe("certificate hash and pairing expiry helpers", () => {
     assert.equal(merged.deviceToken, "saved-device-token");
   });
 
-  it("drops saved receiver state for an unknown hash at the same address", () => {
+  it("preserves saved receiver state when the persistent token matches a stale link hash", () => {
+    const parsed = parsePairingUrl(`#a=100.98.70.33:47810&t=pair-token&h=${hash1}`);
+    const saved = {
+      ...mergeReceiverTarget(null, parsed),
+      certHashes: [hash1, hash2],
+      certHashesValidUntil: 200,
+      deviceToken: "saved-device-token",
+      name: "Saved Receiver",
+    };
+    const staleHash = encodeBase64Url(new Uint8Array(32).fill(3));
+    const staleLink = parsePairingUrl(
+      `#a=100.98.70.33:47810&t=pair-token&h=${staleHash}`,
+    );
+
+    const merged = mergeReceiverTarget(saved, staleLink);
+    assert.deepEqual(merged.certHashes, [hash1, hash2, staleHash]);
+    assert.equal(merged.certHashesValidUntil, 200);
+    assert.equal(merged.deviceToken, "saved-device-token");
+    assert.equal(merged.name, "Saved Receiver");
+    assert.equal(merged.certHashB64Url, hash1);
+    assert.deepEqual(merged.certHash, decodeBase64Url(hash1));
+  });
+
+  it("drops saved receiver state for an unknown hash and different token at the same address", () => {
     const previous = {
       ...mergeReceiverTarget(
         null,

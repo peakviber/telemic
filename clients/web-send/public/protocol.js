@@ -64,8 +64,8 @@ export function mergeReceiverTarget(prev, parsed) {
   const sameReceiver = Boolean(
     prev &&
       prev.addr === parsed.addr &&
-      certHashB64Url &&
-      prevHashes.includes(certHashB64Url),
+      ((certHashB64Url && prevHashes.includes(certHashB64Url)) ||
+        (parsed.token && parsed.token === prev.token)),
   );
   const certHashes = sameReceiver
     ? prevHashes
@@ -73,12 +73,13 @@ export function mergeReceiverTarget(prev, parsed) {
   if (sameReceiver && certHashB64Url && !certHashes.includes(certHashB64Url)) {
     certHashes.push(certHashB64Url);
   }
+  const targetCertHashB64Url = sameReceiver ? (certHashes[0] ?? null) : certHashB64Url;
 
   return {
     addr: parsed.addr,
     token: parsed.token,
-    certHashB64Url,
-    certHash: parsed.certHash ?? null,
+    certHashB64Url: targetCertHashB64Url,
+    certHash: targetCertHashB64Url ? decodeBase64Url(targetCertHashB64Url) : null,
     certHashes,
     certHashesValidUntil: sameReceiver ? (prev.certHashesValidUntil ?? null) : null,
     name: parsed.name || (sameReceiver ? prev.name : null),
