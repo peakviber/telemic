@@ -5,7 +5,7 @@ Use `peakviber/telemic` for all release operations. The [Release workflow](../.g
 ## Channels and versions
 
 - **Stable** is the default for apps installed from a Stable DMG. It receives only Stable updates. The website's download and the Homebrew cask also track Stable.
-- **Alpha** is the default for apps installed from an Alpha DMG. It receives both channels and installs the newest eligible build. In Telemic's **More → Update Channel** menu, select **Alpha (automatic builds)** or **Stable**. Switching back to Stable does not downgrade an installed Alpha; Sparkle waits for a newer Stable build.
+- **Alpha** is the default for apps installed from an Alpha DMG. It receives both channels and installs the newest eligible build. In Telemic's **More → Update Channel** menu, select **Alpha (automatic builds)** or **Stable**. Switching back to Stable does not downgrade an installed Alpha; Sparkle waits for a newer Stable build. The app explains this and offers the latest Stable DMG from the shared Sparkle feed, if available.
 
 Each part of `X.Y.Z` must be in `0…999`. The marketing version is `X.Y.Z` for Stable and `X.Y.Z-alpha.N` for Alpha. Sparkle orders builds by the integer `X × 10¹² + Y × 10⁹ + Z × 10⁶ + T`. For Stable, `T = 999999`; for Alpha, `T = N` (1–999998). For example, `1.0.0-alpha.1` is build `1000000000001`, and `1.0.0` is build `1000000999999`.
 
