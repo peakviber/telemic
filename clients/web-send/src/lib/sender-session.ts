@@ -699,6 +699,8 @@ export function createSenderSession(options: SenderSessionOptions) {
       if (!track) return;
       try {
         await track.applyConstraints({
+          channelCount: 1,
+          echoCancellation: false,
           noiseSuppression: next.ns,
           autoGainControl: next.agc,
         });
