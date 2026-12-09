@@ -66,7 +66,7 @@ const schema = {
     <nav class="desktop-icons" aria-label="Desktop shortcuts">
       <button type="button" class="desk-icon" data-open-window="overview">
         <span class="desk-tile desk-tile-brand">
-          <img src="/assets/favicon.svg" alt="" width="34" height="34" />
+          <img src="/assets/favicon.svg" alt="" class="tile-brand-img" />
         </span>
         <span class="desk-label">{t.desktopIcons.overview}</span>
       </button>
@@ -432,7 +432,7 @@ const schema = {
     <!-- Bottom macOS Dock (desktop) -->
     <nav class="os-dock" aria-label="Dock">
       <button type="button" class="dock-item is-open" data-open-window="overview" data-dock-for="overview" aria-label={t.menu.overview} title={t.menu.overview}>
-        <img src="/assets/favicon.svg" alt="" width="28" height="28" />
+        <span class="dock-tile desk-tile-brand"><img src="/assets/favicon.svg" alt="" class="tile-brand-img" /></span>
         <span class="dock-dot" aria-hidden="true"></span>
       </button>
       <button type="button" class="dock-item" data-open-window="browser-send" data-dock-for="browser-send" aria-label={t.menu.browserSend} title={t.menu.browserSend}>

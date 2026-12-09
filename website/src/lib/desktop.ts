@@ -1,9 +1,3 @@
-// Interactive macOS desktop shell: menu bar clock, language dropdown, mobile drawer,
-// draggable/focusable windows, copy button, and live Telemic Receive popover
-// (auto-demo + optional local Web Audio microphone level meter).
-
-const DESKTOP_BREAKPOINT = 960;
-
 export function initDesktop(): void {
   initClock();
   initLanguageMenu();
@@ -14,97 +8,101 @@ export function initDesktop(): void {
 }
 
 function initClock(): void {
-  const clockEl = document.getElementById("menubarClock");
-  if (!clockEl) return;
-  const locale = document.documentElement.dataset.locale === "zh" ? "zh-CN" : "en-US";
-
-  const render = () => {
-    const now = new Date();
-    const weekday = now.toLocaleDateString(locale, { weekday: "short" });
-    const time = now.toLocaleTimeString(locale, {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: locale === "en-US",
-    });
-    clockEl.textContent = `${weekday} ${time}`;
+  const el = document.getElementById("menubarClock");
+  if (!el) return;
+  const lang = document.documentElement.lang || "en";
+  const fmt = new Intl.DateTimeFormat(lang, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const update = () => {
+    el.textContent = fmt.format(new Date());
   };
-  render();
-  window.setInterval(render, 30_000);
+  update();
+  window.setInterval(update, 15_000);
 }
 
 function initLanguageMenu(): void {
-  const wrap = document.getElementById("langMenuWrap");
-  const btn = document.getElementById("langMenuBtn");
+  const trigger = document.getElementById("langMenuBtn");
   const menu = document.getElementById("langMenu");
-  if (!wrap || !btn || !menu) return;
+  if (!trigger || !menu) return;
 
   const setOpen = (open: boolean) => {
     menu.classList.toggle("hidden", !open);
-    btn.setAttribute("aria-expanded", String(open));
+    trigger.setAttribute("aria-expanded", String(open));
   };
 
-  btn.addEventListener("click", (event) => {
-    event.stopPropagation();
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
     setOpen(menu.classList.contains("hidden"));
   });
 
-  document.addEventListener("click", (event) => {
-    if (!wrap.contains(event.target as Node)) setOpen(false);
+  document.addEventListener("click", (e) => {
+    if (!menu.contains(e.target as Node) && e.target !== trigger) {
+      setOpen(false);
+    }
   });
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") setOpen(false);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setOpen(false);
   });
 }
 
 function initMobileDrawer(): void {
-  const btn = document.getElementById("mobileMenuBtn");
+  const trigger = document.getElementById("mobileMenuBtn");
   const drawer = document.getElementById("mobileNavDrawer");
-  if (!btn || !drawer) return;
+  if (!trigger || !drawer) return;
 
   const setOpen = (open: boolean) => {
     drawer.classList.toggle("hidden", !open);
-    btn.setAttribute("aria-expanded", String(open));
+    trigger.setAttribute("aria-expanded", String(open));
   };
 
-  btn.addEventListener("click", (event) => {
-    event.stopPropagation();
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
     setOpen(drawer.classList.contains("hidden"));
   });
 
-  for (const link of drawer.querySelectorAll<HTMLElement>("[data-mobile-close]")) {
+  drawer.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", () => setOpen(false));
-  }
+  });
 
-  document.addEventListener("click", (event) => {
-    if (!drawer.contains(event.target as Node) && !btn.contains(event.target as Node)) {
+  document.addEventListener("click", (e) => {
+    if (!drawer.contains(e.target as Node) && e.target !== trigger) {
       setOpen(false);
     }
   });
 }
 
 function initCopyButtons(): void {
-  for (const button of document.querySelectorAll<HTMLButtonElement>(".copy-btn")) {
-    button.addEventListener("click", async () => {
-      const value = button.dataset.copy ?? "";
+  document.querySelectorAll<HTMLButtonElement>(".copy-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const value = btn.dataset.copy ?? "";
+      if (!value) return;
       try {
         await navigator.clipboard.writeText(value);
       } catch {
-        return;
+        const ta = document.createElement("textarea");
+        ta.value = value;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
       }
-      const label = button.querySelector("span");
-      const copyIcon = button.querySelector(".copy-icon");
-      const checkIcon = button.querySelector(".check-icon");
-      if (label) label.textContent = button.dataset.copiedLabel ?? "Copied";
-      copyIcon?.classList.add("hidden");
-      checkIcon?.classList.remove("hidden");
+      const labelEl = btn.querySelector("span");
+      const copied = btn.dataset.copiedLabel ?? "Copied";
+      const copy = btn.dataset.copyLabel ?? "Copy";
+      btn.classList.add("is-copied");
+      if (labelEl) labelEl.textContent = copied;
       window.setTimeout(() => {
-        if (label) label.textContent = button.dataset.copyLabel ?? "Copy";
-        copyIcon?.classList.remove("hidden");
-        checkIcon?.classList.add("hidden");
-      }, 1500);
+        btn.classList.remove("is-copied");
+        if (labelEl) labelEl.textContent = copy;
+      }, 1800);
     });
-  }
+  });
 }
 
 function initPopover(): void {
@@ -112,113 +110,120 @@ function initPopover(): void {
   const toggleBtn = document.getElementById("menubarPopoverBtn");
   if (!popover || !toggleBtn) return;
 
-  const setOpen = (open: boolean) => {
-    popover.classList.toggle("is-closed", !open);
-    toggleBtn.setAttribute("aria-expanded", String(open));
-    toggleBtn.classList.toggle("is-active", open);
-  };
-
-  // Sync initial button highlight
-  toggleBtn.classList.toggle("is-active", !popover.classList.contains("is-closed"));
-
-  toggleBtn.addEventListener("click", (event) => {
-    event.stopPropagation();
-    setOpen(popover.classList.contains("is-closed"));
-  });
-
-  // Segmented Receive / Send tabs
+  const roleIconReceive = document.getElementById("ppRoleIconReceive");
+  const roleIconSend = document.getElementById("ppRoleIconSend");
+  const headerTitle = document.getElementById("ppHeaderTitle");
+  const headerSubtitle = document.getElementById("ppHeaderSubtitle");
+  const receiveToggleBtn = document.getElementById("ppReceiveToggleBtn");
   const receivePanel = document.getElementById("ppReceivePanel");
   const sendPanel = document.getElementById("ppSendPanel");
-  const segButtons = Array.from(popover.querySelectorAll<HTMLButtonElement>("[data-pp-mode]"));
-  for (const seg of segButtons) {
-    seg.addEventListener("click", () => {
-      const mode = seg.dataset.ppMode;
-      for (const b of segButtons) {
-        const active = b === seg;
-        b.classList.toggle("is-active", active);
-        b.setAttribute("aria-selected", String(active));
-      }
-      receivePanel?.classList.toggle("hidden", mode !== "receive");
-      sendPanel?.classList.toggle("hidden", mode !== "send");
-    });
-  }
-
-  // Expandable QR code
+  const micNote = document.getElementById("ppMicNote");
   const qrBtn = document.getElementById("ppQrBtn");
-  const qrBtnText = document.getElementById("ppQrBtnText");
   const qrBox = document.getElementById("ppQrBox");
-  if (qrBtn && qrBox && qrBtnText) {
-    qrBtn.addEventListener("click", () => {
-      const nextOpen = qrBox.classList.contains("hidden");
-      qrBox.classList.toggle("hidden", !nextOpen);
-      qrBtn.setAttribute("aria-expanded", String(nextOpen));
-      qrBtnText.textContent = nextOpen
-        ? (popover.dataset.qrHide ?? "Hide QR code")
-        : (popover.dataset.qrShow ?? "Show QR code");
-    });
-  }
+  const copyLinkBtn = document.getElementById("ppCopyLinkBtn");
+  const copyLinkText = document.getElementById("ppCopyLinkText");
+  const netBtn = document.getElementById("ppNetBtn");
+  const moreBtn = document.getElementById("ppMoreBtn");
+  const moreMenu = document.getElementById("ppMoreMenu");
+  const modeButtons = popover.querySelectorAll<HTMLButtonElement>("[data-pp-mode]");
+  const peerRows = popover.querySelectorAll<HTMLElement>(".pp-peer-row[data-peer]");
+  const muteButtons = popover.querySelectorAll<HTMLButtonElement>("[data-mute-peer]");
 
-  // Live level meter (auto-demo + optional local microphone via Web Audio API)
-  const meterFill = document.getElementById("ppMeterFill");
-  const meterDb = document.getElementById("ppMeterDb");
-  const bsPreviewMeter = document.getElementById("bsPreviewMeter");
-  const micBtn = document.getElementById("ppMicBtn");
-  const micBtnText = document.getElementById("ppMicBtnText");
-  const micIconOn = document.getElementById("ppMicIconOn");
-  const micIconOff = document.getElementById("ppMicIconOff");
-  const micHint = document.getElementById("ppMicHint");
-  const senderName = document.getElementById("ppSenderName");
-  const senderMeta = document.getElementById("ppSenderMeta");
-  const statusText = document.getElementById("ppStatusText");
-  const menubarDot = document.getElementById("menubarLiveDot");
+  const ds = popover.dataset;
+  let mode: "receive" | "send" = "receive";
+  let receiving = true;
+  let selectedPeer: "iphone" | "browser" | "mac" = "iphone";
+  let mutedPeers = new Set<string>();
+  let usingTailnet = true;
 
+  let micActive = false;
   let audioCtx: AudioContext | null = null;
   let mediaStream: MediaStream | null = null;
   let analyser: AnalyserNode | null = null;
   let timeDomain: Uint8Array<ArrayBuffer> | null = null;
   let rafId = 0;
-  let phase = 0;
 
-  const setMeter = (level: number) => {
-    const clamped = Math.max(0.04, Math.min(1, level));
-    const pct = `${Math.round(clamped * 100)}%`;
-    if (meterFill) meterFill.style.width = pct;
-    if (bsPreviewMeter) bsPreviewMeter.style.width = pct;
-    if (meterDb) {
-      const db = Math.round(20 * Math.log10(Math.max(0.003, clamped)));
-      meterDb.textContent = `${db} dB`;
-    }
-    if (menubarDot) {
-      menubarDot.style.opacity = String(0.55 + clamped * 0.45);
+  const syncHeader = () => {
+    if (mode === "send") {
+      roleIconReceive?.classList.add("hidden");
+      roleIconSend?.classList.remove("hidden");
+      if (headerTitle) headerTitle.textContent = ds.sendHeader ?? "Send microphone";
+      if (headerSubtitle) headerSubtitle.textContent = ds.sendSubtitle ?? "";
+      receiveToggleBtn?.classList.add("hidden");
+    } else {
+      roleIconReceive?.classList.remove("hidden");
+      roleIconSend?.classList.add("hidden");
+      receiveToggleBtn?.classList.remove("hidden");
+      if (headerTitle) {
+        headerTitle.textContent = receiving
+          ? (ds.receivingFrom ?? "Receiving")
+          : (ds.receivingStopped ?? "Not receiving");
+      }
+      if (headerSubtitle) {
+        headerSubtitle.textContent = receiving
+          ? (ds.receivingSubtitle ?? "Telemic virtual mic")
+          : (ds.stoppedSubtitle ?? "");
+      }
+      if (receiveToggleBtn) {
+        receiveToggleBtn.textContent = receiving
+          ? (ds.stopReceiving ?? "Stop")
+          : (ds.startReceiving ?? "Start");
+      }
     }
   };
 
-  const stopLocalMic = () => {
+  const stopMic = () => {
+    micActive = false;
     if (mediaStream) {
-      for (const track of mediaStream.getTracks()) track.stop();
+      mediaStream.getTracks().forEach((t) => t.stop());
       mediaStream = null;
     }
     if (audioCtx) {
-      void audioCtx.close();
+      audioCtx.close().catch(() => {});
       audioCtx = null;
     }
     analyser = null;
     timeDomain = null;
-    if (micBtn) {
-      micBtn.setAttribute("aria-pressed", "false");
-      micBtn.classList.remove("is-recording");
-    }
-    if (micBtnText) micBtnText.textContent = popover.dataset.tryMic ?? "Try with your mic";
-    micIconOn?.classList.remove("hidden");
-    micIconOff?.classList.add("hidden");
-    if (senderName) senderName.textContent = popover.dataset.senderDemo ?? "iPhone 16 Pro · Safari";
-    if (senderMeta) senderMeta.textContent = popover.dataset.metaDemo ?? "";
-    if (statusText) statusText.textContent = popover.dataset.statusLive ?? "Live";
   };
 
-  const startLocalMic = async () => {
+  const syncPeersUI = () => {
+    peerRows.forEach((row) => {
+      const id = row.dataset.peer ?? "";
+      const isSelected = receiving && id === selectedPeer;
+      row.classList.toggle("is-selected", isSelected);
+      row.setAttribute("aria-checked", String(isSelected));
+      const fill = row.querySelector<HTMLElement>(".pp-meter-fill");
+      if (fill && !isSelected) {
+        fill.style.width = "0%";
+      }
+    });
+    if (micNote) {
+      micNote.classList.toggle("hidden", !(receiving && selectedPeer === "browser" && micActive));
+    }
+  };
+
+  const selectPeer = async (peer: "iphone" | "browser" | "mac") => {
+    if (!receiving) {
+      receiving = true;
+      syncHeader();
+    }
+    if (peer !== "browser") {
+      stopMic();
+      selectedPeer = peer;
+      syncPeersUI();
+      return;
+    }
+
+    // Clicked "This browser" — request local mic so user can drive the real meter
+    if (micActive && selectedPeer === "browser") return;
+    selectedPeer = "browser";
+    syncPeersUI();
+
     if (!navigator.mediaDevices?.getUserMedia) {
-      if (micHint) micHint.textContent = popover.dataset.micDenied ?? "Microphone unavailable.";
+      if (micNote) {
+        micNote.textContent = ds.micDenied ?? "";
+        micNote.classList.remove("hidden");
+      }
       return;
     }
     try {
@@ -229,176 +234,345 @@ function initPopover(): void {
       analyser.fftSize = 256;
       source.connect(analyser);
       timeDomain = new Uint8Array(new ArrayBuffer(analyser.fftSize));
-
-      if (micBtn) {
-        micBtn.setAttribute("aria-pressed", "true");
-        micBtn.classList.add("is-recording");
+      micActive = true;
+      if (micNote) {
+        micNote.textContent = ds.micLiveNote ?? "";
+        micNote.classList.remove("hidden");
       }
-      if (micBtnText) micBtnText.textContent = popover.dataset.stopMic ?? "Stop mic test";
-      micIconOn?.classList.add("hidden");
-      micIconOff?.classList.remove("hidden");
-      if (senderName) senderName.textContent = popover.dataset.senderMic ?? "This Browser · Local Mic";
-      if (senderMeta) senderMeta.textContent = popover.dataset.metaMic ?? "";
-      if (statusText) statusText.textContent = popover.dataset.statusMic ?? "Your Mic · Live";
     } catch {
-      stopLocalMic();
-      if (micHint) micHint.textContent = popover.dataset.micDenied ?? "Mic permission denied.";
+      stopMic();
+      if (micNote) {
+        micNote.textContent = ds.micDenied ?? "";
+        micNote.classList.remove("hidden");
+      }
     }
   };
 
-  micBtn?.addEventListener("click", () => {
-    if (mediaStream) stopLocalMic();
-    else void startLocalMic();
+  const setOpen = (open: boolean, fromUserClick = false) => {
+    popover.classList.toggle("is-closed", !open);
+    popover.toggleAttribute("inert", !open);
+    toggleBtn.setAttribute("aria-expanded", String(open));
+    toggleBtn.classList.toggle("is-active", open);
+    if (!open) {
+      stopMic();
+      moreMenu?.classList.add("hidden");
+      moreBtn?.setAttribute("aria-expanded", "false");
+    } else if (fromUserClick && window.innerWidth < 960) {
+      popover.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  // Initialize inert state cleanly
+  popover.toggleAttribute("inert", popover.classList.contains("is-closed"));
+
+  toggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !popover.classList.contains("is-closed");
+    setOpen(!isOpen, true);
   });
 
-  window.addEventListener("pagehide", stopLocalMic);
+  receiveToggleBtn?.addEventListener("click", () => {
+    receiving = !receiving;
+    if (!receiving) stopMic();
+    syncHeader();
+    syncPeersUI();
+  });
 
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const tick = () => {
-    if (analyser && timeDomain) {
-      analyser.getByteTimeDomainData(timeDomain);
-      let sum = 0;
-      for (let i = 0; i < timeDomain.length; i += 1) {
-        const v = (timeDomain[i]! - 128) / 128;
-        sum += v * v;
+  modeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = btn.dataset.ppMode === "send" ? "send" : "receive";
+      if (next === mode) return;
+      mode = next;
+      if (mode === "send") stopMic();
+      modeButtons.forEach((b) => {
+        const active = b.dataset.ppMode === mode;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      receivePanel?.classList.toggle("hidden", mode !== "receive");
+      sendPanel?.classList.toggle("hidden", mode !== "send");
+      syncHeader();
+      syncPeersUI();
+    });
+  });
+
+  peerRows.forEach((row) => {
+    const peer = row.dataset.peer as "iphone" | "browser" | "mac" | undefined;
+    if (!peer) return;
+    row.addEventListener("click", (e) => {
+      if ((e.target as HTMLElement).closest(".pp-mute-btn")) return;
+      void selectPeer(peer);
+    });
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        void selectPeer(peer);
       }
-      const rms = Math.sqrt(sum / timeDomain.length);
-      setMeter(Math.min(1, rms * 4.2));
-    } else if (!reducedMotion) {
-      phase += 0.045;
-      // Speech-like envelope cadence
-      const wave =
-        0.26 +
-        0.24 * Math.sin(phase) * Math.sin(phase * 0.37) +
-        0.18 * Math.abs(Math.sin(phase * 1.9));
-      setMeter(wave);
-    } else {
-      setMeter(0.42);
+    });
+  });
+
+  muteButtons.forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const peer = btn.dataset.mutePeer ?? "";
+      if (!peer) return;
+      if (mutedPeers.has(peer)) {
+        mutedPeers.delete(peer);
+      } else {
+        mutedPeers.add(peer);
+      }
+      const isMuted = mutedPeers.has(peer);
+      btn.classList.toggle("is-muted", isMuted);
+      btn.querySelector(".pp-vol-on")?.classList.toggle("hidden", isMuted);
+      btn.querySelector(".pp-vol-off")?.classList.toggle("hidden", !isMuted);
+    });
+  });
+
+  qrBtn?.addEventListener("click", () => {
+    if (!qrBox) return;
+    const willShow = qrBox.classList.contains("hidden");
+    qrBox.classList.toggle("hidden", !willShow);
+    qrBtn.setAttribute("aria-expanded", String(willShow));
+    qrBtn.classList.toggle("is-active", willShow);
+    const label = willShow ? (ds.hideQr ?? "Hide QR code") : (ds.showQr ?? "Show QR code");
+    qrBtn.setAttribute("aria-label", label);
+    qrBtn.setAttribute("title", label);
+  });
+
+  copyLinkBtn?.addEventListener("click", async () => {
+    const link = ds.sendUrl ?? "https://send.telemic.app";
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      // Fallback ignored in restricted contexts
+    }
+    if (copyLinkText) {
+      copyLinkText.textContent = ds.linkCopied ?? "Link copied";
+      window.setTimeout(() => {
+        copyLinkText.textContent = ds.copyLink ?? "Copy Link";
+      }, 1600);
+    }
+  });
+
+  netBtn?.addEventListener("click", () => {
+    usingTailnet = !usingTailnet;
+    netBtn.textContent = usingTailnet
+      ? (ds.networkTailnet ?? "Tailnet · 100.64.0.12")
+      : (ds.networkLan ?? "LAN · 192.168.1.42");
+  });
+
+  moreBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!moreMenu) return;
+    const open = moreMenu.classList.contains("hidden");
+    moreMenu.classList.toggle("hidden", !open);
+    moreBtn.setAttribute("aria-expanded", String(open));
+  });
+
+  document.addEventListener("click", (e) => {
+    if (moreMenu && !moreMenu.contains(e.target as Node) && e.target !== moreBtn) {
+      moreMenu.classList.add("hidden");
+      moreBtn?.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  // Live level meter loop
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let phase = 0;
+
+  const setMeterForPeer = (peer: string, level: number) => {
+    const fill = popover.querySelector<HTMLElement>(`[data-meter-for="${peer}"]`);
+    if (!fill) return;
+    const clamped = Math.max(0, Math.min(1, level));
+    fill.style.width = `${Math.round(clamped * 100)}%`;
+  };
+
+  const tick = () => {
+    if (mode === "receive" && receiving) {
+      if (mutedPeers.has(selectedPeer)) {
+        setMeterForPeer(selectedPeer, 0);
+      } else if (selectedPeer === "browser" && micActive && analyser && timeDomain) {
+        analyser.getByteTimeDomainData(timeDomain);
+        let sum = 0;
+        for (let i = 0; i < timeDomain.length; i += 1) {
+          const v = (timeDomain[i]! - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / timeDomain.length);
+        setMeterForPeer("browser", Math.min(1, rms * 4.4));
+      } else if (reducedMotion) {
+        setMeterForPeer(selectedPeer, 0.36);
+      } else {
+        phase += 0.085;
+        const base = selectedPeer === "mac" ? 0.22 : 0.28;
+        const wave =
+          base +
+          0.26 * Math.sin(phase) * Math.sin(phase * 0.37) +
+          0.18 * Math.abs(Math.sin(phase * 1.9));
+        setMeterForPeer(selectedPeer, wave);
+      }
     }
     rafId = window.requestAnimationFrame(tick);
   };
-  rafId = window.requestAnimationFrame(tick);
-  window.addEventListener("pagehide", () => window.cancelAnimationFrame(rafId));
+
+  const startLoop = () => {
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(tick);
+    }
+  };
+
+  const stopLoop = () => {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+
+  startLoop();
+  window.addEventListener("pagehide", () => {
+    stopMic();
+    stopLoop();
+  });
+  window.addEventListener("pageshow", () => {
+    startLoop();
+  });
 }
 
 function initWindows(): void {
-  if (document.documentElement.dataset.desktopHome !== "true") return;
+  const layer = document.getElementById("windowsLayer");
+  if (!layer) return;
 
-  const windows = Array.from(document.querySelectorAll<HTMLElement>(".os-window"));
-  if (windows.length === 0) return;
+  const windows = new Map<string, HTMLElement>();
+  layer.querySelectorAll<HTMLElement>(".os-window[data-window]").forEach((win) => {
+    const id = win.dataset.window;
+    if (id) windows.set(id, win);
+  });
 
-  let topZ = 20;
+  let topZ = 30;
 
-  const isDesktop = () => window.innerWidth >= DESKTOP_BREAKPOINT;
-
-  const syncDock = () => {
-    for (const win of windows) {
-      const id = win.dataset.window;
-      if (!id) continue;
-      const dockBtn = document.querySelector<HTMLElement>(`[data-dock-for="${id}"]`);
-      dockBtn?.classList.toggle("is-open", win.classList.contains("is-open"));
-    }
+  const syncDockAndMenu = () => {
+    windows.forEach((win, id) => {
+      const open = win.classList.contains("is-open");
+      const focused = win.classList.contains("is-focused");
+      document.querySelectorAll<HTMLElement>(`[data-dock-for="${id}"]`).forEach((el) => {
+        el.classList.toggle("is-open", open);
+        el.classList.toggle("is-focused", open && focused);
+      });
+      document.querySelectorAll<HTMLElement>(`.mb-item[data-open-window="${id}"]`).forEach((el) => {
+        el.classList.toggle("is-active", open && focused);
+      });
+    });
   };
 
-  const focusWindow = (win: HTMLElement) => {
+  const focusWindow = (id: string) => {
+    const target = windows.get(id);
+    if (!target) return;
     topZ += 1;
-    win.style.zIndex = String(topZ);
-    for (const other of windows) {
-      other.classList.toggle("is-focused", other === win);
-    }
+    windows.forEach((w) => w.classList.remove("is-focused"));
+    target.classList.add("is-open", "is-focused");
+    target.style.zIndex = String(topZ);
+    syncDockAndMenu();
   };
 
   const openWindow = (id: string) => {
-    const win = windows.find((w) => w.dataset.window === id);
-    if (!win) return;
-
-    if (!isDesktop()) {
-      win.scrollIntoView({ behavior: "smooth", block: "start" });
+    const target = windows.get(id);
+    if (!target) return;
+    if (window.innerWidth < 960) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
-
-    win.classList.add("is-open");
-    focusWindow(win);
-    syncDock();
+    focusWindow(id);
   };
 
   const closeWindow = (id: string) => {
-    const win = windows.find((w) => w.dataset.window === id);
-    if (!win || !isDesktop()) return;
-    win.classList.remove("is-open", "is-focused", "is-expanded");
-    syncDock();
+    const target = windows.get(id);
+    if (!target) return;
+    target.classList.remove("is-open", "is-focused", "is-expanded");
+    let nextFocus: string | null = null;
+    let bestZ = -1;
+    windows.forEach((w, wid) => {
+      if (w.classList.contains("is-open")) {
+        const z = Number(w.style.zIndex || 20);
+        if (z > bestZ) {
+          bestZ = z;
+          nextFocus = wid;
+        }
+      }
+    });
+    if (nextFocus) focusWindow(nextFocus);
+    else syncDockAndMenu();
   };
 
-  // Triggers from menu bar, desktop icons, dock, and in-window buttons
-  for (const trigger of document.querySelectorAll<HTMLElement>("[data-open-window]")) {
-    trigger.addEventListener("click", (event) => {
-      const targetId = trigger.dataset.openWindow;
-      if (!targetId) return;
-      event.preventDefault();
-      openWindow(targetId);
+  document.querySelectorAll<HTMLElement>("[data-open-window]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const id = el.dataset.openWindow;
+      if (id) openWindow(id);
     });
-  }
+  });
 
-  for (const closeBtn of document.querySelectorAll<HTMLElement>("[data-close-window]")) {
-    closeBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const targetId = closeBtn.dataset.closeWindow;
-      if (targetId) closeWindow(targetId);
+  document.querySelectorAll<HTMLElement>("[data-close-window]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const id = el.dataset.closeWindow;
+      if (id) closeWindow(id);
     });
-  }
+  });
 
-  for (const expandBtn of document.querySelectorAll<HTMLElement>("[data-toggle-expand]")) {
-    expandBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const targetId = expandBtn.dataset.toggleExpand;
-      const win = windows.find((w) => w.dataset.window === targetId);
-      if (!win || !isDesktop()) return;
+  document.querySelectorAll<HTMLElement>("[data-toggle-expand]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const id = el.dataset.toggleExpand;
+      const win = id ? windows.get(id) : undefined;
+      if (!win) return;
+      focusWindow(id!);
       win.classList.toggle("is-expanded");
-      focusWindow(win);
     });
-  }
+  });
 
-  // Click anywhere on a window to bring it to front, drag by title bar
-  for (const win of windows) {
-    win.addEventListener("pointerdown", () => {
-      if (isDesktop()) focusWindow(win);
+  windows.forEach((win, id) => {
+    win.addEventListener("mousedown", () => {
+      if (window.innerWidth >= 960) focusWindow(id);
+    });
+
+    // Bring covered window to front when keyboard focus enters it
+    win.addEventListener("focusin", () => {
+      if (window.innerWidth >= 960 && win.classList.contains("is-open")) {
+        focusWindow(id);
+      }
     });
 
     const handle = win.querySelector<HTMLElement>("[data-drag-handle]");
-    if (!handle) continue;
+    if (!handle) return;
 
-    handle.addEventListener("pointerdown", (event) => {
-      if (!isDesktop() || win.classList.contains("is-expanded")) return;
-      if ((event.target as HTMLElement).closest("button, a")) return;
+    handle.addEventListener("pointerdown", (e) => {
+      if (window.innerWidth < 960) return;
+      if ((e.target as HTMLElement).closest("button, a")) return;
+      if (win.classList.contains("is-expanded")) return;
 
-      event.preventDefault();
-      focusWindow(win);
-
+      focusWindow(id);
       const rect = win.getBoundingClientRect();
-      const startX = event.clientX;
-      const startY = event.clientY;
-      const origLeft = rect.left;
-      const origTop = rect.top;
+      const offsetX = e.clientX - rect.left;
+      const offsetY = e.clientY - rect.top;
 
-      // Switch to explicit left/top positioning on first drag
-      win.style.left = `${origLeft}px`;
-      win.style.top = `${origTop}px`;
+      win.style.left = `${rect.left}px`;
+      win.style.top = `${rect.top}px`;
       win.style.right = "auto";
-      win.style.transform = "none";
+      win.classList.add("is-dragging");
+      handle.setPointerCapture(e.pointerId);
 
-      handle.setPointerCapture(event.pointerId);
-
-      const onMove = (moveEvent: PointerEvent) => {
-        const dx = moveEvent.clientX - startX;
-        const dy = moveEvent.clientY - startY;
-        const nextLeft = Math.max(-rect.width + 120, Math.min(window.innerWidth - 120, origLeft + dx));
-        const nextTop = Math.max(36, Math.min(window.innerHeight - 64, origTop + dy));
+      const onMove = (ev: PointerEvent) => {
+        const minTop = 36;
+        const maxTop = Math.max(minTop, window.innerHeight - 90);
+        const minLeft = -rect.width + 140;
+        const maxLeft = window.innerWidth - 140;
+        const nextLeft = Math.min(maxLeft, Math.max(minLeft, ev.clientX - offsetX));
+        const nextTop = Math.min(maxTop, Math.max(minTop, ev.clientY - offsetY));
         win.style.left = `${nextLeft}px`;
         win.style.top = `${nextTop}px`;
       };
 
       const onUp = () => {
-        handle.releasePointerCapture(event.pointerId);
+        win.classList.remove("is-dragging");
         handle.removeEventListener("pointermove", onMove);
         handle.removeEventListener("pointerup", onUp);
         handle.removeEventListener("pointercancel", onUp);
@@ -408,18 +582,30 @@ function initWindows(): void {
       handle.addEventListener("pointerup", onUp);
       handle.addEventListener("pointercancel", onUp);
     });
-  }
+  });
 
-  // Support hash deep-links like /#setup, /#faq, /#compare
+  // Support deep links like #setup, #faq, #win-faq, #win-setup, etc.
   const hashMap: Record<string, string> = {
-    "#setup": "setup",
-    "#faq": "faq",
-    "#compare": "compare",
+    "#overview": "overview",
+    "#win-overview": "overview",
     "#browser": "browser-send",
+    "#browser-send": "browser-send",
+    "#win-browser-send": "browser-send",
+    "#setup": "setup",
+    "#win-setup": "setup",
     "#rdp": "rdp",
+    "#win-rdp": "rdp",
+    "#compare": "compare",
+    "#win-compare": "compare",
+    "#faq": "faq",
+    "#win-faq": "faq",
   };
-  const initialHash = hashMap[window.location.hash];
-  if (initialHash) openWindow(initialHash);
+  const applyHash = () => {
+    const id = hashMap[window.location.hash];
+    if (id) openWindow(id);
+  };
+  applyHash();
+  window.addEventListener("hashchange", applyHash);
 
-  syncDock();
+  syncDockAndMenu();
 }

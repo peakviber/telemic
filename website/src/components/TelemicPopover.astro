@@ -1,123 +1,201 @@
 ---
-import ExternalLink from "@lucide/astro/icons/external-link";
+import Headphones from "@lucide/astro/icons/headphones";
 import Mic from "@lucide/astro/icons/mic";
-import MicOff from "@lucide/astro/icons/mic-off";
+import Check from "@lucide/astro/icons/check";
+import Link from "@lucide/astro/icons/link";
 import QrCode from "@lucide/astro/icons/qr-code";
 import Volume2 from "@lucide/astro/icons/volume-2";
-import { sendUrl } from "../site";
+import VolumeX from "@lucide/astro/icons/volume-x";
+import CircleEllipsis from "@lucide/astro/icons/circle-ellipsis";
+import ExternalLink from "@lucide/astro/icons/external-link";
 import type { SiteLocale } from "../i18n";
+import { download, sendUrl } from "../site";
 
 interface Props {
   locale: SiteLocale;
   openByDefault?: boolean;
 }
 
-const { locale: t, openByDefault = true } = Astro.props;
-const p = t.popover;
+const { locale, openByDefault = true } = Astro.props;
+const p = locale.popover;
 ---
 
 <aside
   class:list={["telemic-popover", { "is-closed": !openByDefault }]}
   id="telemicPopover"
   aria-label={p.appName}
-  data-status-live={p.statusLive}
-  data-status-ready={p.statusReady}
-  data-status-mic={p.statusMicLive}
-  data-sender-demo={p.senderDeviceDemo}
-  data-sender-mic={p.senderDeviceMic}
-  data-meta-demo={p.senderMetaDemo}
-  data-meta-mic={p.senderMetaMic}
-  data-try-mic={p.tryMic}
-  data-stop-mic={p.stopMic}
+  data-receiving-from={p.receivingFrom}
+  data-receiving-stopped={p.receivingStopped}
+  data-receiving-subtitle={p.receivingSubtitle}
+  data-stopped-subtitle={p.stoppedSubtitle}
+  data-stop-receiving={p.stopReceiving}
+  data-start-receiving={p.startReceiving}
+  data-send-header={p.sendHeader}
+  data-send-subtitle={p.sendSubtitle}
+  data-copy-link={p.copyLink}
+  data-link-copied={p.linkCopied}
+  data-show-qr={p.showQr}
+  data-hide-qr={p.hideQr}
+  data-mic-live-note={p.micLiveNote}
   data-mic-denied={p.micDenied}
-  data-qr-show={p.qrToggleShow}
-  data-qr-hide={p.qrToggleHide}
+  data-network-tailnet={p.networkTailnet}
+  data-network-lan={p.networkLan}
+  data-send-url={sendUrl}
 >
+  <!-- HeaderBar (matches clients/macos/App/Sources/Views.swift) -->
   <div class="pp-header">
-    <div class="pp-title-group">
-      <img src="/assets/favicon.svg" alt="" width="22" height="22" class="pp-icon" />
-      <span class="pp-name">{p.appName}</span>
+    <div class="pp-header-left">
+      <span class="pp-role-icon" id="ppRoleIconReceive" aria-hidden="true">
+        <Headphones class="pp-role-svg" />
+      </span>
+      <span class="pp-role-icon hidden" id="ppRoleIconSend" aria-hidden="true">
+        <Mic class="pp-role-svg" />
+      </span>
+      <div class="pp-header-text">
+        <strong class="pp-title" id="ppHeaderTitle">{p.receivingFrom}</strong>
+        <span class="pp-subtitle" id="ppHeaderSubtitle">{p.receivingSubtitle}</span>
+      </div>
     </div>
-    <span class="pp-pill is-live" id="ppStatusPill">
-      <span class="pp-pill-dot" aria-hidden="true"></span>
-      <span id="ppStatusText">{p.statusLive}</span>
-    </span>
-  </div>
-
-  <div class="pp-segment" role="tablist" aria-label="Mode">
-    <button type="button" class="pp-seg-btn is-active" role="tab" aria-selected="true" data-pp-mode="receive">
-      {p.modeReceive}
-    </button>
-    <button type="button" class="pp-seg-btn" role="tab" aria-selected="false" data-pp-mode="send">
-      {p.modeSend}
+    <button type="button" class="pp-small-btn" id="ppReceiveToggleBtn">
+      {p.stopReceiving}
     </button>
   </div>
 
+  <!-- Receive Panel (matches ReceiverView + PeerRow + PairingSection) -->
   <div class="pp-panel" id="ppReceivePanel">
-    <div class="pp-sender-card">
-      <div class="pp-sender-top">
-        <span class="pp-sender-name" id="ppSenderName">{p.senderDeviceDemo}</span>
-        <span class="pp-demo-tag">{p.demoTag}</span>
+    <div class="pp-peer-list" role="radiogroup" aria-label={p.appName}>
+      <!-- Peer 1: Simulated iPhone sender (selected by default) -->
+      <div class="pp-peer-row is-selected" data-peer="iphone" role="radio" aria-checked="true" tabindex="0">
+        <div class="pp-peer-top">
+          <span class="pp-peer-check" aria-hidden="true"><Check class="pp-check-svg" /></span>
+          <span class="pp-peer-name">{p.senderIphone}</span>
+          <button type="button" class="pp-mute-btn" data-mute-peer="iphone" aria-label={p.muteToggle} title={p.muteToggle}>
+            <Volume2 class="pp-vol-svg pp-vol-on" aria-hidden="true" />
+            <VolumeX class="pp-vol-svg pp-vol-off hidden" aria-hidden="true" />
+          </button>
+          <span class="pp-peer-dot is-online" aria-hidden="true"></span>
+        </div>
+        <div class="pp-peer-meter">
+          <div class="pp-meter-track">
+            <div class="pp-meter-fill" data-meter-for="iphone" style="width: 34%"></div>
+          </div>
+        </div>
       </div>
-      <div class="pp-sender-meta" id="ppSenderMeta">{p.senderMetaDemo}</div>
 
-      <div class="pp-meter-wrap">
-        <div class="pp-meter-head">
-          <span class="pp-meter-label">
-            <Volume2 class="pp-mini-icon" aria-hidden="true" />
-            {p.inputLevel}
+      <!-- Peer 2: Real local browser microphone (click to try with your own mic!) -->
+      <div class="pp-peer-row" data-peer="browser" role="radio" aria-checked="false" tabindex="0">
+        <div class="pp-peer-top">
+          <span class="pp-peer-check" aria-hidden="true"><Check class="pp-check-svg" /></span>
+          <span class="pp-peer-name">{p.senderBrowser}</span>
+          <span class="pp-peer-try-badge" id="ppBrowserHint">
+            <Mic class="pp-try-svg" aria-hidden="true" />
+            <span>{p.senderBrowserHint}</span>
           </span>
-          <span class="pp-meter-db" id="ppMeterDb">-14 dB</span>
+          <button type="button" class="pp-mute-btn" data-mute-peer="browser" aria-label={p.muteToggle} title={p.muteToggle}>
+            <Volume2 class="pp-vol-svg pp-vol-on" aria-hidden="true" />
+            <VolumeX class="pp-vol-svg pp-vol-off hidden" aria-hidden="true" />
+          </button>
         </div>
-        <div class="pp-meter-track" aria-hidden="true">
-          <div class="pp-meter-fill" id="ppMeterFill"></div>
+        <div class="pp-peer-meter">
+          <div class="pp-meter-track">
+            <div class="pp-meter-fill" data-meter-for="browser" style="width: 0%"></div>
+          </div>
         </div>
       </div>
 
-      <div class="pp-sys-input">
-        <span class="pp-sys-label">{p.systemInputLabel}</span>
-        <span class="pp-sys-device">
-          <span class="pp-sys-dot" aria-hidden="true"></span>
-          {p.systemInputName}
-        </span>
+      <!-- Peer 3: Secondary approved Mac sender -->
+      <div class="pp-peer-row" data-peer="mac" role="radio" aria-checked="false" tabindex="0">
+        <div class="pp-peer-top">
+          <span class="pp-peer-check" aria-hidden="true"><Check class="pp-check-svg" /></span>
+          <span class="pp-peer-name">{p.senderMac}</span>
+          <button type="button" class="pp-mute-btn" data-mute-peer="mac" aria-label={p.muteToggle} title={p.muteToggle}>
+            <Volume2 class="pp-vol-svg pp-vol-on" aria-hidden="true" />
+            <VolumeX class="pp-vol-svg pp-vol-off hidden" aria-hidden="true" />
+          </button>
+          <span class="pp-peer-dot is-online" aria-hidden="true"></span>
+        </div>
+        <div class="pp-peer-meter">
+          <div class="pp-meter-track">
+            <div class="pp-meter-fill" data-meter-for="mac" style="width: 0%"></div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="pp-actions">
-      <button type="button" class="pp-btn pp-btn-primary" id="ppMicBtn" aria-pressed="false">
-        <Mic class="pp-btn-icon" id="ppMicIconOn" aria-hidden="true" />
-        <MicOff class="pp-btn-icon hidden" id="ppMicIconOff" aria-hidden="true" />
-        <span id="ppMicBtnText">{p.tryMic}</span>
-      </button>
+    <p class="pp-mic-note hidden" id="ppMicNote">{p.micLiveNote}</p>
 
-      <button type="button" class="pp-btn pp-btn-ghost" id="ppQrBtn" aria-expanded="false" aria-controls="ppQrBox">
-        <QrCode class="pp-btn-icon" aria-hidden="true" />
-        <span id="ppQrBtnText">{p.qrToggleShow}</span>
-      </button>
-    </div>
-
-    <p class="pp-hint" id="ppMicHint">{p.micHint}</p>
+    <!-- PairingSection (Divider + expandable QR + Copy Link / QR / Network address) -->
+    <div class="pp-divider"></div>
 
     <div class="pp-qr-box hidden" id="ppQrBox">
-      <div class="pp-qr-code" aria-hidden="true">
-        <svg viewBox="0 0 21 21" width="108" height="108" shape-rendering="crispEdges">
+      <div class="pp-qr-frame" aria-hidden="true">
+        <svg viewBox="0 0 21 21" width="136" height="136" shape-rendering="crispEdges">
           <rect width="21" height="21" fill="#ffffff" />
-          <path fill="#10131a" d="M1,1h7v7h-7zM2,2v5h5v-5zM3,3h3v3h-3zM13,1h7v7h-7zM14,2v5h5v-5zM15,3h3v3h-3zM1,13h7v7h-7zM2,14v5h5v-5zM3,15h3v3h-3zM9,1h1v2h-1zM11,2h1v3h-1zM9,5h2v1h-2zM1,9h2v1h-2zM4,9h3v1h-3zM9,7h1v3h-1zM11,8h2v2h-2zM14,9h2v1h-2zM17,9h3v1h-3zM9,11h3v1h-3zM13,11h1v2h-1zM16,11h2v2h-2zM19,12h1v3h-1zM9,13h1v3h-1zM11,14h2v2h-2zM14,14h2v1h-2zM17,15h2v2h-2zM9,17h2v2h-2zM12,18h2v2h-2zM15,17h1v3h-1zM18,18h2v2h-2z" />
+          <path fill="#111111" d="M1,1h7v7h-7zM2,2v5h5v-5zM3,3h3v3h-3zM13,1h7v7h-7zM14,2v5h5v-5zM15,3h3v3h-3zM1,13h7v7h-7zM2,14v5h5v-5zM3,15h3v3h-3zM9,2h1v2h-1zM11,1h1v3h-1zM9,5h2v1h-2zM11,6h1v2h-1zM9,8h3v1h-3zM1,9h2v1h-2zM4,9h3v1h-3zM2,11h2v1h-2zM5,10h2v2h-2zM8,10h2v2h-2zM11,9h2v2h-2zM14,9h2v1h-2zM17,9h3v2h-3zM13,11h3v2h-3zM17,12h2v1h-2zM9,13h2v2h-2zM12,14h2v2h-2zM15,14h3v1h-3zM19,14h1v3h-1zM9,16h2v3h-2zM12,17h2v3h-2zM15,16h2v2h-2zM18,18h2v2h-2zM15,19h2v1h-2z" />
         </svg>
       </div>
       <p class="pp-qr-caption">{p.qrCaption}</p>
-      <a class="pp-send-link" href={sendUrl} target="_blank" rel="noopener">
-        <span>{p.openSendApp}</span>
-        <ExternalLink class="pp-mini-icon" aria-hidden="true" />
-      </a>
+    </div>
+
+    <div class="pp-pairing-bar">
+      <button type="button" class="pp-small-btn" id="ppCopyLinkBtn">
+        <Link class="pp-btn-svg" aria-hidden="true" />
+        <span id="ppCopyLinkText">{p.copyLink}</span>
+      </button>
+      <button
+        type="button"
+        class="pp-small-btn pp-icon-only"
+        id="ppQrBtn"
+        aria-expanded="false"
+        aria-label={p.showQr}
+        title={p.showQr}
+      >
+        <QrCode class="pp-btn-svg" aria-hidden="true" />
+      </button>
+      <button type="button" class="pp-net-btn" id="ppNetBtn" title="Switch Tailnet / LAN">
+        {p.networkTailnet}
+      </button>
     </div>
   </div>
 
+  <!-- Send Panel (matches SenderView) -->
   <div class="pp-panel hidden" id="ppSendPanel">
-    <p class="pp-send-note">{p.sendModeNote}</p>
-    <a class="pp-btn pp-btn-primary" href={sendUrl} target="_blank" rel="noopener">
-      <ExternalLink class="pp-btn-icon" aria-hidden="true" />
-      <span>{p.openSendApp}</span>
+    <div class="pp-peer-list">
+      <div class="pp-peer-row is-selected">
+        <div class="pp-peer-top">
+          <span class="pp-peer-check" aria-hidden="true"><Check class="pp-check-svg" /></span>
+          <span class="pp-peer-name">{p.sendTargetName}</span>
+          <span class="pp-send-addr">{p.sendTargetAddr}</span>
+        </div>
+      </div>
+    </div>
+    <div class="pp-divider"></div>
+    <a class="pp-small-btn pp-send-web-link" href={sendUrl} target="_blank" rel="noopener">
+      <span>{p.sendOpenWeb}</span>
+      <ExternalLink class="pp-btn-svg" aria-hidden="true" />
     </a>
+  </div>
+
+  <!-- Footer (matches Footer() in Views.swift: [Send | Receive] on left, ⋯ on right) -->
+  <div class="pp-footer">
+    <div class="pp-segment" role="tablist" aria-label="Mode">
+      <button type="button" class="pp-seg-btn" data-pp-mode="send" role="tab" aria-selected="false">
+        {p.modeSend}
+      </button>
+      <button type="button" class="pp-seg-btn is-active" data-pp-mode="receive" role="tab" aria-selected="true">
+        {p.modeReceive}
+      </button>
+    </div>
+    <div class="pp-more-wrap">
+      <button type="button" class="pp-more-btn" id="ppMoreBtn" aria-expanded="false" aria-label="More">
+        <CircleEllipsis class="pp-more-svg" aria-hidden="true" />
+      </button>
+      <div class="pp-more-menu hidden" id="ppMoreMenu" role="menu">
+        <span class="pp-more-info">{p.moreDriverReady}</span>
+        <div class="pp-more-sep"></div>
+        <a href={sendUrl} target="_blank" rel="noopener" role="menuitem">{p.moreOpenSend}</a>
+        <a href={download} role="menuitem">{p.moreDownload}</a>
+      </div>
+    </div>
   </div>
 </aside>
