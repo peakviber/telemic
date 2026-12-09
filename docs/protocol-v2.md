@@ -131,6 +131,7 @@ Sent immediately after `hello` and whenever the sender's state changes.
   - `"active"`: approved and currently feeding the virtual microphone.
   - `"standby"`: approved, but another sender is currently active (receiver is not routing this sender's audio).
   - `"denied"`: rejected by the receiver user; receiver closes the session shortly after.
+- `receiver_version`: version string reported by the host receiver application.
 - `device_token` (optional): 16-byte base64url token issued when a sender is approved, so it can reconnect via `/v2/d/<device_token>` without scanning a new QR code.
 
 #### `stats`

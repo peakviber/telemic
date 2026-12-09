@@ -61,6 +61,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     private struct CoreConfig: Encodable {
         let port: UInt16?
         let receiver_name: String
+        let receiver_version: String
         let page_url: String
         let approved_tokens: [String: String]
     }
@@ -180,6 +181,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
             let cfg = CoreConfig(
                 port: preferredPort,
                 receiver_name: Identity.name,
+                receiver_version: AppVersion.current,
                 page_url: "https://send.telemic.app/",
                 approved_tokens: approvedTokens
             )

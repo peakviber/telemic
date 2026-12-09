@@ -34,6 +34,9 @@ pub struct ReceiverConfig {
     /// Explicit UDP port, or `None` to bind the first free port in `RECEIVER_PORTS`.
     pub port: Option<u16>,
     pub receiver_name: String,
+    /// Version reported to senders; defaults to the core version.
+    #[serde(default)]
+    pub receiver_version: Option<String>,
     pub page_url: String,
     /// Previously persisted approved device tokens (`device_token -> device_id`).
     #[serde(default)]
@@ -45,6 +48,7 @@ impl Default for ReceiverConfig {
         Self {
             port: None,
             receiver_name: "Telemic".into(),
+            receiver_version: None,
             page_url: DEFAULT_PAGE_URL.into(),
             approved_tokens: HashMap::new(),
         }
@@ -184,6 +188,7 @@ impl PeerState {
 
 struct Inner {
     receiver_name: String,
+    receiver_version: String,
     page_url: String,
     port: u16,
     cert_hash: [u8; 32],
@@ -212,12 +217,12 @@ impl Inner {
         }
     }
 
-    fn send_status(receiver_name: &str, peer: &PeerState) {
+    fn send_status(receiver_name: &str, receiver_version: &str, peer: &PeerState) {
         if let Some(tx) = &peer.control_tx {
             let _ = tx.send(ServerMsg::Status {
                 state: peer.state,
                 receiver_name: receiver_name.to_string(),
-                receiver_version: CORE_VERSION.to_string(),
+                receiver_version: receiver_version.to_string(),
                 device_token: peer.device_token.clone(),
             });
         }
@@ -226,6 +231,7 @@ impl Inner {
     fn set_active(&mut self, target_id: Option<String>) {
         self.active_peer_id = target_id.clone();
         let receiver_name = self.receiver_name.clone();
+        let receiver_version = self.receiver_version.clone();
         let ids: Vec<String> = self.peers.keys().cloned().collect();
         for id in ids {
             if let Some(p) = self.peers.get_mut(&id) {
@@ -240,7 +246,7 @@ impl Inner {
                         if next == LinkState::Active {
                             p.playout.reset();
                         }
-                        Self::send_status(&receiver_name, p);
+                        Self::send_status(&receiver_name, &receiver_version, p);
                     }
                 }
             }
@@ -259,6 +265,10 @@ impl Receiver {
     pub async fn start(config: ReceiverConfig, sink: PcmSinkFn) -> Result<Self> {
         let gen = generate_self_signed()?;
         let pairing_token = random_token_b64url();
+        let receiver_version = config
+            .receiver_version
+            .filter(|version| !version.is_empty())
+            .unwrap_or_else(|| CORE_VERSION.to_string());
 
         let (endpoint, port) = bind_endpoint(config.port, gen.identity)?;
         let pairing_urls = build_all_pairing_urls(
@@ -272,6 +282,7 @@ impl Receiver {
 
         let inner = Arc::new(Mutex::new(Inner {
             receiver_name: config.receiver_name,
+            receiver_version,
             page_url: config.page_url,
             port,
             cert_hash: gen.cert_hash,
@@ -426,6 +437,7 @@ impl Receiver {
     pub fn decide(&self, peer_id: &str, approve: bool) {
         let mut g = self.inner.lock().unwrap();
         let rname = g.receiver_name.clone();
+        let receiver_version = g.receiver_version.clone();
         if approve {
             if !g.peers.contains_key(peer_id) {
                 return;
@@ -436,14 +448,14 @@ impl Receiver {
             if let Some(p) = g.peers.get_mut(peer_id) {
                 p.device_token = Some(token);
                 p.state = if should_activate { LinkState::Active } else { LinkState::Standby };
-                Inner::send_status(&rname, p);
+                Inner::send_status(&rname, &receiver_version, p);
             }
             if should_activate {
                 g.active_peer_id = Some(peer_id.to_string());
             }
         } else if let Some(p) = g.peers.get_mut(peer_id) {
             p.state = LinkState::Denied;
-            Inner::send_status(&rname, p);
+            Inner::send_status(&rname, &receiver_version, p);
             if let Some(c) = p.conn.clone() {
                 self.rt.spawn(async move {
                     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -477,12 +489,13 @@ impl Receiver {
     pub fn forget(&self, peer_id: &str) {
         let mut g = self.inner.lock().unwrap();
         let rname = g.receiver_name.clone();
+        let receiver_version = g.receiver_version.clone();
         g.approved_tokens.retain(|_, v| v != peer_id);
         let was_active = g.active_peer_id.as_deref() == Some(peer_id);
         if let Some(p) = g.peers.get_mut(peer_id) {
             p.device_token = None;
             p.state = LinkState::Denied;
-            Inner::send_status(&rname, p);
+            Inner::send_status(&rname, &receiver_version, p);
             if let Some(c) = p.conn.clone() {
                 self.rt.spawn(async move {
                     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -762,7 +775,7 @@ async fn handle_session(
                                 g.active_peer_id = Some(new_id.clone());
                             }
                             if let Some(p) = g.peers.get(&new_id) {
-                                Inner::send_status(&g.receiver_name, p);
+                                Inner::send_status(&g.receiver_name, &g.receiver_version, p);
                             }
                         }
                     }
