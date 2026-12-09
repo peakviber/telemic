@@ -11,12 +11,10 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
 
     var available: Bool { controller != nil }
 
-    var channel: UpdateChannel = UserDefaults.standard.string(forKey: "updateChannel")
-        .flatMap(UpdateChannel.init(rawValue:))
-        ?? .defaultChannel(for: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) {
+    var channel: UpdateChannel = .load(from: .standard, version: AppVersion.current) {
         didSet {
             guard channel != oldValue else { return }
-            UserDefaults.standard.set(channel.rawValue, forKey: "updateChannel")
+            UserDefaults.standard.set(channel.rawValue, forKey: UpdateChannel.defaultsKey)
             controller?.updater.resetUpdateCycle()
         }
     }
