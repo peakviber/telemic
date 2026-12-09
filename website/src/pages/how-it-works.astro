@@ -1,113 +1,105 @@
 ---
 import Article from "../layouts/Article.astro";
-import { repo, sendUrl, os, browserSupport } from "../site";
+import { repo, os } from "../site";
 
-const blob = (path: string) => `${repo}/blob/main/${path}`;
-const tree = (path: string) => `${repo}/tree/main/${path}`;
+const src = (file: string) => `${repo}/blob/main/clients/macos/${file}`;
 ---
 
 <Article
   title="How Telemic works"
-  description="Technical reference for Telemic 1.0: shared Rust core, Protocol v2 over WebTransport/QUIC (TLS 1.3), browser sending via send.telemic.app, single-layer adaptive jitter buffering, the virtual microphone driver and known limits."
-  lead="A technical reference for Telemic 1.0 and Protocol v2. Every section links to the specification or source tree it describes."
+  description="Technical reference for Telemic: audio capture and Opus encoding, the UDP protocol, encryption and authentication, device discovery, the virtual microphone driver, reconnection and known limits."
+  lead="A technical reference for what Telemic does today. Every section links to the source file it describes, so you can check it."
 >
   <h2 id="overview">Overview</h2>
   <p>
-    Telemic 1.0 is built around a shared Rust core (<code>core/</code>) speaking <strong>Protocol v2</strong> over
-    WebTransport/QUIC. A <strong>sender</strong> — either the macOS app or a static browser page at
-    <a href={sendUrl}>send.telemic.app</a> — captures microphone audio, encodes it with Opus and sends it as
-    WebTransport datagrams. The <strong>receiver</strong> on macOS reorders, buffers and decodes the stream in
-    <code>telemic-core</code>, then hands PCM audio to an input-only Core Audio virtual microphone driver so any app
-    on that Mac sees a microphone called Telemic.
+    Telemic is one macOS menu bar app with two roles. The <strong>sender</strong> captures a microphone,
+    encodes it and sends it over the network. The <strong>receiver</strong> decodes it and hands it to a
+    virtual microphone driver, which apps on that Mac see as an input device called Telemic.
   </p>
-  <pre class="diagram" role="img" aria-label="A Mac app or browser at send.telemic.app captures the microphone, encodes it with Opus and sends Protocol v2 datagrams over WebTransport/QUIC (TLS 1.3). The receiver's shared Rust core reorders, adapts its single-layer jitter buffer and decodes audio, then passes PCM over loopback to the Core Audio HAL driver, which apps use as a microphone."><code>Sender (Mac app or send.telemic.app)           Receiver Mac
-microphone                                     apps (Zoom, dictation, ...)
-  → 48 kHz mono                                  ↑ microphone "Telemic"
-  → Opus (10 ms native / 20 ms web)            Telemic driver (Core Audio HAL plug-in, ~10 ms prebuffer)
-  → Protocol v2 datagrams (3× redundancy)        ↑ PCM over 127.0.0.1
-  → ──────── WebTransport / QUIC (TLS 1.3) ──→ telemic-core: reorder, adaptive jitter buffer, decode</code></pre>
-  <p class="note">Spec: <a href={blob("docs/protocol-v2.md")}>docs/protocol-v2.md</a> · Roadmap: <a href={blob("docs/roadmap.md")}>docs/roadmap.md</a></p>
+  <pre class="diagram" role="img" aria-label="The sender captures the microphone, encodes it with Opus, encrypts it and sends it over UDP. The receiver decrypts, reorders and decodes it, then passes PCM audio over the loopback interface to the Telemic driver, which apps use as a microphone."><code>Sender Mac                              Receiver Mac
+microphone                              apps (Zoom, dictation, ...)
+  → 48 kHz mono                           ↑ microphone "Telemic"
+  → Opus, 20 ms frames                  Telemic driver (Core Audio HAL plug-in)
+  → ChaCha20-Poly1305     UDP             ↑ PCM over 127.0.0.1
+  → ─────────────────────────────────→  Telemic app: decrypt, reorder, decode</code></pre>
 
   <h2 id="audio">Audio capture and encoding</h2>
   <ul>
-    <li>Audio is captured as 48 kHz, mono, 32-bit float PCM (<code>[-1.0, 1.0]</code>).</li>
-    <li>Encoded with Opus at 32 kbit/s. Native senders default to 10 ms frames (480 samples); browser senders default to 20 ms frames (960 samples) with a 10 ms option.</li>
-    <li>DTX is disabled (<code>usedtx = false</code>) so speech onset is not clipped during dictation.</li>
-    <li>In-band FEC is disabled (<code>useinbandfec = false</code>) because packet-level redundancy already recovers full-quality frames.</li>
+    <li>Capture uses <code>AVAudioEngine</code> on the input device you choose, converted to 48 kHz, mono, 32-bit float.</li>
+    <li>Audio is encoded with Opus through Apple's <code>AVAudioConverter</code>, in 20 ms frames at 32 kbit/s.</li>
     <li>When the mic is switched off in the sender, capture stops completely.</li>
   </ul>
-  <p class="note">Spec: <a href={blob("docs/protocol-v2.md")}>docs/protocol-v2.md</a></p>
+  <p class="note">Source: <a href={src("App/Sources/Sender.swift")}>Sender.swift</a>, <a href={src("App/Sources/Opus.swift")}>Opus.swift</a></p>
 
-  <h2 id="transport">Protocol v2 &amp; WebTransport/QUIC</h2>
+  <h2 id="transport">Network transport</h2>
   <ul>
-    <li><strong>Transport:</strong> WebTransport over HTTP/3 (QUIC, TLS 1.3). This single transport is shared by both native senders and browser senders, replacing v0.x's raw UDP + ChaCha20-Poly1305 protocol.</li>
-    <li><strong>Ports:</strong> Default UDP port is <code>47810</code>. If busy, the receiver binds the first free port in <code>47812–47819</code>. Port <code>47811</code> is reserved for the local macOS Core Audio driver loopback.</li>
-    <li><strong>Network-transparent:</strong> Senders connect directly to any reachable IP or hostname — Tailscale, local Wi-Fi/Ethernet, or another VPN. Protocol v2 makes no assumptions about the underlying network.</li>
-    <li><strong>Audio datagrams:</strong> Unreliable WebTransport datagrams carry Opus frames (<code>AUDIO</code>), plus 14-byte <code>PING</code>/<code>PONG</code> datagrams for RTT measurement. Standard redundancy is <code>count = 3</code> (newest frame plus the 2 previous frames), allowing exact recovery of up to 2 consecutive lost datagrams.</li>
-    <li><strong>Control stream:</strong> A single reliable bidirectional WebTransport stream carries newline-delimited UTF-8 JSON (<code>hello</code>, <code>status</code>, <code>stats</code>, <code>bye</code>).</li>
+    <li>Everything travels over UDP (IPv4) to the receiver's port, 47810 by default. If that port is taken, the receiver uses the first free one of 47812–47819.</li>
+    <li>Each audio packet carries the newest frame plus the two before it, so the receiver can rebuild short losses exactly.</li>
+    <li>The receiver reorders frames by sequence number. A frame still missing after three newer packets is filled in by Opus packet loss concealment.</li>
+    <li>The sender measures round-trip time with a ping every second.</li>
   </ul>
-  <p class="note">Spec &amp; test vectors: <a href={blob("docs/protocol-v2.md")}>docs/protocol-v2.md</a>, <a href={blob("docs/vectors/protocol-v2.json")}>docs/vectors/protocol-v2.json</a></p>
+  <p class="note">Source: <a href={src("App/Sources/Protocol.swift")}>Protocol.swift</a>, <a href={src("App/Sources/Playout.swift")}>Playout.swift</a>, <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a></p>
 
-  <h2 id="buffering">Single-layer adaptive buffering &amp; latency</h2>
+  <h2 id="buffering">Buffering and clock drift</h2>
   <ul>
-    <li><strong>Single-layer adaptive jitter buffer:</strong> Reordering, jitter buffering and gentle clock-drift resampling (±0.1%) all live in <code>telemic-core</code> (<code>core/</code>).</li>
-    <li><strong>Minimal driver prebuffer:</strong> Instead of stacking a second large buffer in the audio driver, the Core Audio HAL plug-in keeps only a minimal ~10 ms safety prebuffer.</li>
-    <li><strong>Loss recovery &amp; resync:</strong> Missing frames recovered via redundancy are played seamlessly; frames still missing after <code>loss_wait</code> (default 3) are filled with Opus PLC; jumps beyond <code>resync_gap</code> (default 50 frames) reset the jitter buffer.</li>
-    <li><strong>Latency factors:</strong> End-to-end latency is determined by network round-trip time, Opus frame duration (10 ms native / 20 ms default web), the adaptive jitter buffer depth needed for your connection's jitter, and the ~10 ms driver prebuffer.</li>
+    <li>The receiver starts playing once 40 ms of audio is buffered.</li>
+    <li>Two sound cards never run at exactly the same rate. When the buffer drifts below 30 ms or above 100 ms, playback runs 0.1% slower or faster until it is back at 50 ms.</li>
+    <li>If more than 200 ms piles up, the receiver skips ahead to the newest audio.</li>
   </ul>
-  <p class="note">Spec: <a href={blob("docs/protocol-v2.md")}>docs/protocol-v2.md</a> · Core: <a href={tree("core")}>core/</a></p>
+  <p class="note">Source: <a href={src("App/Sources/Playout.swift")}>Playout.swift</a></p>
 
-  <h2 id="security">Encryption, certificates &amp; pairing</h2>
+  <h2 id="security">Encryption and authentication</h2>
   <ul>
-    <li><strong>Transport encryption:</strong> QUIC/TLS 1.3 provides encryption and integrity for both datagrams and the control stream, with no separate application-layer cipher.</li>
-    <li><strong>Certificate pinning:</strong> Receivers generate a self-signed ECDSA P-256 certificate valid for at most 14 days (the WebTransport <code>serverCertificateHashes</code> limit) and rotate it before expiry. Senders pin its 32-byte SHA-256 digest (<code>serverCertificateHashes</code> in browsers, TLS verifier in native clients). Publicly trusted certificates (such as Tailscale HTTPS) omit pinning.</li>
-    <li><strong>Pairing URLs:</strong> QR codes and copyable links point to <code>https://send.telemic.app/#a=&lt;host:port&gt;&amp;t=&lt;pairing_token&gt;&amp;h=&lt;cert_sha256&gt;</code>. All parameters live in the URL <code>#</code> fragment so they are never sent to the static hosting server.</li>
-    <li><strong>Session approval:</strong> Three WebTransport paths handle access control: <code>/v2/t/&lt;pairing_token&gt;</code> (QR/link, approved immediately), <code>/v2/d/&lt;device_token&gt;</code> (previously approved device reconnecting), and <code>/v2/pair</code> (unpaired native sender placed in <code>pending</code> until you click Allow or Deny).</li>
+    <li>Each Mac has a long-lived X25519 key, stored in the Keychain.</li>
+    <li>For each session the sender picks a random salt. The audio key is HKDF-SHA256 over the X25519 shared secret and that salt.</li>
+    <li>Audio is encrypted with ChaCha20-Poly1305, with the packet sequence number as the nonce. This is the same on a local network and on Tailscale.</li>
+    <li>A receiver accepts audio only from public keys its user has allowed. A new sender shows up with its name and key fingerprint, and waits for Allow or Deny.</li>
+    <li>The sender remembers the receiver's key on first contact and warns if it later changes. Both sides show fingerprints you can compare.</li>
+    <li>A receiver can be set to accept only devices on the tailnet.</li>
   </ul>
-  <p class="note">Spec: <a href={blob("docs/protocol-v2.md")}>docs/protocol-v2.md</a></p>
+  <p class="note">Source: <a href={src("App/Sources/Protocol.swift")}>Protocol.swift</a>, <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a></p>
 
-  <h2 id="browser">Browser sender (send.telemic.app)</h2>
+  <h2 id="discovery">Finding the receiver</h2>
   <ul>
-    <li>Any browser with WebTransport support can act as a microphone by scanning the Mac receiver's QR code or opening its pairing link: {browserSupport}.</li>
-    <li><code>send.telemic.app</code> is a static page served from <code>clients/web-send/</code>; audio flows directly from your browser to your Mac over QUIC, never through a relay server.</li>
-    <li>After pairing, the receiver issues a <code>device_token</code> so the browser can reconnect without re-scanning until the receiver's certificate rotates.</li>
-    <li><strong>iOS Safari limit:</strong> On iPhone, iOS Safari stops recording microphone audio when the screen is locked or Safari moves to the background. Keep Safari in the foreground while speaking.</li>
+    <li><strong>Tailscale:</strong> the sender asks the local Tailscale client for the tailnet's online Macs and sends each a discovery packet.</li>
+    <li><strong>Local network:</strong> the sender also sends a UDP broadcast.</li>
+    <li><strong>By hand:</strong> you can type the receiver's address or host name.</li>
+    <li>Tailscale is optional. Telemic doesn't need a Tailscale account or key of its own.</li>
   </ul>
-  <p class="note">Source: <a href={tree("clients/web-send")}>clients/web-send/</a></p>
+  <p class="note">Source: <a href={src("App/Sources/Tailnet.swift")}>Tailnet.swift</a>, <a href={src("App/Sources/Sender.swift")}>Sender.swift</a></p>
 
   <h2 id="driver">The virtual microphone driver</h2>
   <ul>
-    <li>The driver is a Core Audio HAL plug-in (<code>AudioServerPlugIn</code>), installed at <code>/Library/Audio/Plug-Ins/HAL/Telemic.driver</code>. Installing it asks for an administrator password and restarts the Mac's audio service, not the Mac.</li>
+    <li>The driver is a Core Audio HAL plug-in (AudioServerPlugIn), installed at <code>/Library/Audio/Plug-Ins/HAL/Telemic.driver</code>. Installing it needs an administrator password and restarts the Mac's audio service, not the Mac.</li>
     <li>It is an input-only device: 48 kHz, mono, 32-bit float. It has no output, so it cannot be used as a speaker.</li>
-    <li>The Telemic app passes decoded PCM to the driver over <code>127.0.0.1</code> (port <code>47811</code>), keeping networking and decoding outside macOS's audio daemon.</li>
-    <li>Nothing is ever played on the receiving Mac. That is why screen and sound capture tools, remote desktop apps included, cannot pick your voice up and send it back as an echo.</li>
+    <li>The Telemic app passes decoded audio to the driver over the loopback interface. Decoding and networking stay in the app, outside the system's audio service.</li>
+    <li>Nothing is ever played on the receiving Mac. That is why screen and sound capture tools, remote desktop apps included, can't pick your voice up and send it back as an echo.</li>
     <li>You don't need BlackHole, Loopback or any other virtual audio device.</li>
   </ul>
-  <p class="note">Source: <a href={blob("clients/macos/Driver/TelemicDriver.c")}>clients/macos/Driver/TelemicDriver.c</a></p>
+  <p class="note">Source: <a href={src("Driver/TelemicDriver.c")}>TelemicDriver.c</a>, <a href={src("App/Sources/Driver.swift")}>Driver.swift</a></p>
 
-  <h2 id="senders">Multiple senders &amp; reconnection</h2>
+  <h2 id="reconnect">Reconnecting, sleep and startup</h2>
   <ul>
-    <li>A receiver can allow several senders and keeps a single active sender feeding the virtual microphone at a time; other approved senders stay in <code>standby</code> rather than interleaving unmixed audio.</li>
-    <li>Native and browser clients reconnect automatically after brief drops, network changes or wake from sleep.</li>
-    <li>Released macOS builds update automatically with Sparkle.</li>
+    <li>The sender greets the receiver every second. If it hears nothing for 3 seconds it shows "connecting" and keeps trying, looking the receiver's name up again every 5 seconds.</li>
+    <li>It reconnects at once when the network changes or the Mac wakes from sleep, and restarts audio capture if it stopped.</li>
+    <li>While it is receiving audio, the receiver keeps its Mac from going to sleep when idle.</li>
+    <li>Telemic can open at login, and released builds update themselves with Sparkle.</li>
   </ul>
+  <p class="note">Source: <a href={src("App/Sources/Sender.swift")}>Sender.swift</a>, <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a>, <a href={src("App/Sources/Updates.swift")}>Updates.swift</a></p>
 
-  <h2 id="layout">Repository layout</h2>
-  <ul>
-    <li><a href={tree("core")}><code>core/</code></a> — Shared Rust core (<code>telemic-core</code>): Protocol v2 over WebTransport/QUIC, single-layer adaptive jitter buffer, Opus, clock-drift resampling, device allowlist, C FFI.</li>
-    <li><a href={tree("clients/macos")}><code>clients/macos/</code></a> — macOS menu bar app and Core Audio HAL virtual microphone driver.</li>
-    <li><a href={tree("clients/web-send")}><code>clients/web-send/</code></a> — Static web sender hosted at <code>send.telemic.app</code>.</li>
-    <li><a href={tree("clients/cli")}><code>clients/cli/</code></a> — Headless CLI receiver/sender for debugging and automated end-to-end tests.</li>
-    <li><a href={blob("docs/protocol-v2.md")}><code>docs/protocol-v2.md</code></a> &amp; <a href={blob("docs/roadmap.md")}><code>docs/roadmap.md</code></a> — Wire specification, test vectors and post-1.0 roadmap.</li>
-  </ul>
+  <h2 id="senders">More than one sender</h2>
+  <p>
+    A receiver can allow several senders and listens to one of them at a time; the others stay on standby
+    until you pick them. A sender talks to one receiver at a time.
+  </p>
+  <p class="note">Source: <a href={src("App/Sources/Receiver.swift")}>Receiver.swift</a></p>
 
   <h2 id="limits">Known limits</h2>
   <ul>
-    <li>The <strong>receiver</strong> must be a Mac running {os}. Windows/Linux receivers and native mobile senders are tracked in <a href={blob("docs/roadmap.md")}>docs/roadmap.md</a>.</li>
-    <li>Browser senders require WebTransport ({browserSupport}). On iPhone, iOS Safari stops recording when the screen locks or Safari is backgrounded.</li>
+    <li>Both computers must be Macs running {os}. There is no Windows, Linux, iOS or Android version.</li>
     <li>Audio is mono and tuned for speech, not for music.</li>
     <li>It carries a microphone only, not the remote Mac's sound back to you.</li>
-    <li>The sender must be able to reach the receiver's UDP/QUIC port directly (over LAN, Tailscale, or another reachable IP).</li>
+    <li>The network path is IPv4 over UDP; the sender must be able to reach the receiver's port directly, on a local network or through Tailscale.</li>
     <li>Telemic is not in the Mac App Store, because App Store apps can't install an audio driver. It is signed with a Developer ID and notarized by Apple.</li>
   </ul>
 

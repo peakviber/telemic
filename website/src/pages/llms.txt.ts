@@ -1,6 +1,6 @@
 // /llms.txt (https://llmstxt.org): the page's facts as Markdown for AI tools.
 import type { APIRoute } from "astro";
-import { url, sendUrl, repo, download, brew, summary, uses, steps, facts, comparison, faq, pages } from "../site";
+import { url, repo, download, brew, summary, uses, steps, facts, comparison, faq, pages } from "../site";
 
 export const GET: APIRoute = () => {
   const text = [
@@ -12,7 +12,7 @@ export const GET: APIRoute = () => {
     "",
     "## Set up",
     "",
-    `Install Telemic on the receiving Mac (and optionally on a sending Mac): \`${brew}\`, or download it from ${new URL(download, url)}. Browser senders connect via ${sendUrl} with nothing to install.`,
+    `Install Telemic on both computers: \`${brew}\`, or download it from ${new URL(download, url)}.`,
     "",
     ...steps.map(({ text }, i) => `${i + 1}. ${text}`),
     "",
@@ -38,10 +38,7 @@ export const GET: APIRoute = () => {
     "## Links",
     "",
     `- [Website](${url}/)`,
-    `- [Web sender](${sendUrl})`,
     `- [Download](${new URL(download, url)})`,
-    `- [Protocol v2 specification](${repo}/blob/main/docs/protocol-v2.md)`,
-    `- [Roadmap](${repo}/blob/main/docs/roadmap.md)`,
     `- [Source code and releases](${repo})`,
     `- [License (MIT)](${repo}/blob/main/LICENSE)`,
     "",
