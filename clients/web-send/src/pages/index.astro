@@ -1,0 +1,238 @@
+---
+import { Font } from "astro:assets";
+import ArrowLeftRight from "@lucide/astro/icons/arrow-left-right";
+import Globe from "@lucide/astro/icons/globe";
+import Pencil from "@lucide/astro/icons/pencil";
+import ScanQrCode from "@lucide/astro/icons/scan-qr-code";
+import Settings from "@lucide/astro/icons/settings";
+import X from "@lucide/astro/icons/x";
+import "../styles/global.css";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f7f9fc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0f14" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="Use your browser as a remote microphone for your Telemic computer."
+    />
+    <title>Telemic Send</title>
+    <link rel="icon" href="/assets/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <Font cssVariable="--font-inter" preload />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Telemic Send">
+          <img class="brand-mark" src="/assets/favicon.svg" alt="" />
+          <span class="brand-copy">
+            <h1 class="brand-title">Telemic Send</h1>
+            <span class="brand-subtitle" data-i18n="subtitle">Your remote microphone</span>
+          </span>
+        </a>
+        <div class="header-actions">
+          <div class="menu-anchor" id="languageAnchor">
+            <button
+              class="icon-button"
+              id="languageToggle"
+              type="button"
+              aria-label="Choose language"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="languageMenu"
+            >
+              <Globe aria-hidden="true" />
+            </button>
+            <div class="popup-menu language-menu hidden" id="languageMenu" role="menu" aria-label="Choose language" data-i18n-aria="languageMenu">
+              <button type="button" role="menuitemradio" aria-checked="true" data-locale="en">English</button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-locale="zh">简体中文</button>
+            </div>
+          </div>
+          <button
+            class="icon-button"
+            id="settingsToggle"
+            type="button"
+            aria-label="Settings"
+            data-i18n-aria="settings"
+          >
+            <Settings aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <section class="notice notice-error hidden" id="unsupportedBanner" role="alert">
+        <strong data-i18n="unsupportedTitle">Browser not supported</strong>
+        <p id="unsupportedDetail"></p>
+      </section>
+
+      <section class="notice notice-info hidden" id="iosBanner">
+        <strong data-i18n="iosTitle">Keep this screen open on iOS</strong>
+        <p data-i18n="iosBody">
+          iOS Safari pauses microphone capture when the screen locks or Safari moves to the background.
+        </p>
+      </section>
+
+      <section class="card pairing-card" id="pairCard">
+        <div class="section-heading">
+          <div>
+            <h2 data-i18n="pairTitle">Connect to your computer</h2>
+            <p class="section-description" data-i18n="pairPrompt">
+              Open Telemic on your computer, then paste its pairing link or scan its QR code.
+            </p>
+          </div>
+          <button class="text-button hidden" id="cancelPairBtn" type="button" data-i18n="cancel">
+            Cancel
+          </button>
+        </div>
+
+        <div class="pair-methods">
+          <div class="pair-link-block">
+            <form class="link-form" id="pairForm" novalidate>
+              <label class="field-label" for="pairLink" data-i18n="pairLinkLabel">Pairing link</label>
+              <input
+                id="pairLink"
+                class="link-input"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="https://send.telemic.app/#a=…&amp;t=…"
+              />
+              <button class="button button-primary" id="connectLinkBtn" type="submit" data-i18n="connectLink">
+                Connect
+              </button>
+              <p class="inline-error hidden" id="pairError" role="alert"></p>
+            </form>
+          </div>
+
+          <div class="pair-divider" aria-hidden="true"><span data-i18n="or">or</span></div>
+
+          <div class="pair-qr-block">
+            <button class="button button-secondary scan-button" id="scanQrBtn" type="button">
+              <ScanQrCode aria-hidden="true" />
+              <span data-i18n="scanQr">Scan QR code</span>
+            </button>
+            <div class="scanner-box hidden" id="scannerBox">
+              <div class="scanner-stage">
+                <video id="qrVideo" playsinline muted autoplay aria-hidden="true"></video>
+                <div class="scanner-reticle" aria-hidden="true"></div>
+              </div>
+              <div class="scanner-toolbar">
+                <span id="scannerStatus" aria-live="polite">Point your camera at the QR code in Telemic.</span>
+                <button class="text-button" id="stopScanBtn" type="button" data-i18n="cancel">Cancel</button>
+              </div>
+            </div>
+            <p class="inline-error hidden" id="scannerError" role="alert"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card receiver-card hidden" id="receiverCard">
+        <div class="receiver-header">
+          <div class="receiver-title-wrap">
+            <h2 class="receiver-name" id="receiverName">Telemic Receiver</h2>
+            <span class="status-pill idle" id="stateBadge">Ready</span>
+          </div>
+          <div class="receiver-actions">
+            <button class="icon-button" id="switchReceiverBtn" type="button" aria-label="Switch receiver" title="Switch receiver" data-i18n-aria="switchReceiver" data-i18n-title>
+              <ArrowLeftRight aria-hidden="true" />
+            </button>
+            <button class="icon-button icon-button-danger" id="forgetReceiverBtn" type="button" aria-label="Forget receiver" title="Forget receiver" data-i18n-aria="forgetReceiver" data-i18n-title>
+              <X aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <button class="button button-primary start-button" id="startStopBtn" type="button">
+          Start microphone
+        </button>
+
+        <div class="level-meter" role="meter" aria-label="Microphone level" data-i18n-aria="microphoneLevel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="level-fill" id="level"></span>
+        </div>
+        <p class="status-line" id="statusLine" aria-live="polite"></p>
+        <p class="status-hint hidden" id="localNetworkHint" data-i18n="localNetworkHint"></p>
+        <div class="device-row hidden" id="deviceRow" aria-label="Device name" data-i18n-aria="deviceName">
+          <span class="device-row-label" data-i18n="thisDevice">This device</span>
+          <span class="device-name-display" id="deviceNameDisplay">
+            <span id="deviceNameText"></span>
+            <button class="edit-button" id="editDeviceNameBtn" type="button" aria-label="Edit device name" data-i18n-aria="editDeviceName">
+              <Pencil aria-hidden="true" />
+            </button>
+          </span>
+          <form class="device-name-form hidden" id="deviceNameForm">
+            <label class="visually-hidden" for="deviceNameInput" data-i18n="deviceName">Device name</label>
+            <input id="deviceNameInput" type="text" maxlength="64" autocomplete="off" />
+          </form>
+          <span class="device-applies-note hidden" id="deviceAppliesNote" data-i18n="appliesNextConnection">
+            Applies on next connection
+          </span>
+        </div>
+      </section>
+
+
+      <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
+        <div class="dialog-header">
+          <h2 id="settingsTitle" data-i18n="settings">Settings</h2>
+          <button class="icon-button dialog-close" id="settingsClose" type="button" aria-label="Close" data-i18n-aria="close">
+            <X aria-hidden="true" />
+          </button>
+        </div>
+        <div class="dialog-content">
+          <section class="settings-section">
+            <h3 data-i18n="sectionAudio">Audio</h3>
+            <label class="setting-row" for="noiseSuppression">
+              <span data-i18n="noiseSuppression">Noise suppression</span>
+              <input id="noiseSuppression" type="checkbox" role="switch" />
+            </label>
+            <label class="setting-row" for="autoGain">
+              <span data-i18n="autoGain">Auto gain</span>
+              <input id="autoGain" type="checkbox" role="switch" />
+            </label>
+            <label class="setting-row" for="lowLatency">
+              <span>
+                <span data-i18n="lowLatency">Low latency mode</span>
+                <small class="setting-description">10 ms</small>
+              </span>
+              <input id="lowLatency" type="checkbox" role="switch" />
+            </label>
+          </section>
+          <section class="settings-section">
+            <h3 data-i18n="sectionAbout">About</h3>
+            <dl class="about-list">
+              <dt data-i18n="receiverAddress">Receiver address</dt>
+              <dd id="aboutReceiverAddress" class="mono">—</dd>
+              <dt data-i18n="clientVersion">Client version</dt>
+              <dd id="aboutClientVersion" class="mono">1.0.0</dd>
+            </dl>
+          </section>
+          <section class="settings-section">
+            <h3 data-i18n="sectionTips">Usage tips</h3>
+            <ul class="usage-tips">
+              <li data-i18n="tipLna"></li>
+              <li data-i18n="tipIos"></li>
+              <li data-i18n="tipDirect"></li>
+            </ul>
+          </section>
+        </div>
+      </dialog>
+
+      <footer class="footer">
+        <a href="https://telemic.app">telemic.app</a>
+        <span class="footer-note" data-i18n="footerNote">Audio streams directly to your computer.</span>
+      </footer>
+    </main>
+
+    <script>
+      import { startApp } from "../lib/app";
+
+      startApp();
+    </script>
+  </body>
+</html>

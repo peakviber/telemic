@@ -6,5 +6,7 @@ clients/macos/Vendor/
 core/target/
 clients/cli/target/
 clients/web-send/node_modules/
+clients/web-send/.astro/
+clients/web-send/dist/
 clients/web-send/.cloudflare/
 .claude/worktrees/
