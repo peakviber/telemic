@@ -359,6 +359,7 @@ export function createSenderSession(options: SenderSessionOptions) {
   async function restartAudioPipeline(): Promise<void> {
     if (stopped || !wantRunning) return;
     await releaseAudioResources();
+    if (activeConnection) activeConnection.history = [];
     await setupAudio({ preserveStatus: true });
   }
 
