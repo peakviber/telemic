@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -21,13 +21,14 @@ import {
   pairingExpired,
   parsePairingUrl,
   truncateUtf8,
-} from "../public/protocol.js";
+  type ParsedPairingTarget,
+} from "../src/lib/protocol";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const vectorsPath = resolve(__dirname, "../../../docs/vectors/protocol-v2.json");
 const vectors = JSON.parse(readFileSync(vectorsPath, "utf8"));
 
-function hexToBytes(hex) {
+function hexToBytes(hex: string): Uint8Array {
   if (hex.length === 0) return new Uint8Array(0);
   assert.equal(hex.length % 2, 0);
   const out = new Uint8Array(hex.length / 2);
@@ -37,8 +38,14 @@ function hexToBytes(hex) {
   return out;
 }
 
-function bytesToHex(bytes) {
+function bytesToHex(bytes: ArrayLike<number>): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function parseRequired(input: string): ParsedPairingTarget {
+  const parsed = parsePairingUrl(input);
+  assert.ok(parsed);
+  return parsed;
 }
 
 describe("Protocol v2 audio datagrams (vectors)", () => {
@@ -54,7 +61,7 @@ describe("Protocol v2 audio datagrams (vectors)", () => {
       assert.equal(bytesToHex(encoded), vec.datagram_hex);
 
       const decoded = decodeDatagram(hexToBytes(vec.datagram_hex));
-      assert.ok(decoded, "expected valid audio datagram");
+      assert.ok(decoded && decoded.kind === "audio", "expected valid audio datagram");
       assert.equal(decoded.kind, "audio");
       assert.equal(decoded.version, PROTOCOL_VERSION);
       assert.equal(decoded.frameMs, vec.frame_ms);
@@ -83,11 +90,11 @@ describe("Protocol v2 audio datagrams (vectors)", () => {
       maxDatagramSize: 250,
     });
     const decoded = decodeDatagram(encoded);
-    assert.ok(decoded);
+    assert.ok(decoded && decoded.kind === "audio");
     assert.equal(decoded.count, 2);
     assert.equal(decoded.frames.length, 2);
-    assert.equal(decoded.frames[0][0], 1);
-    assert.equal(decoded.frames[1][0], 2);
+    assert.equal(decoded.frames[0]?.[0], 1);
+    assert.equal(decoded.frames[1]?.[0], 2);
   });
 });
 
@@ -163,6 +170,7 @@ describe("Protocol v2 pairing URLs (vectors + edge cases)", () => {
 
       // Round-trip via buildPairingFragment
       const reparsed = parsePairingUrl(buildPairingFragment(parsed));
+      assert.ok(reparsed);
       assert.equal(reparsed.addr, parsed.addr);
       assert.equal(reparsed.token, parsed.token);
       assert.equal(reparsed.certHashB64Url, parsed.certHashB64Url);
@@ -210,7 +218,7 @@ describe("certificate hash and pairing expiry helpers", () => {
   });
 
   it("preserves saved receiver state when reapplying the same pairing link", () => {
-    const parsed = parsePairingUrl(`#a=100.98.70.33:47810&t=pair-token&h=${hash1}`);
+    const parsed = parseRequired(`#a=100.98.70.33:47810&t=pair-token&h=${hash1}`);
     const saved = {
       ...mergeReceiverTarget(null, parsed),
       certHashes: [hash1, hash2],
@@ -225,7 +233,7 @@ describe("certificate hash and pairing expiry helpers", () => {
   });
 
   it("preserves saved receiver state when the persistent token matches a stale link hash", () => {
-    const parsed = parsePairingUrl(`#a=100.98.70.33:47810&t=pair-token&h=${hash1}`);
+    const parsed = parseRequired(`#a=100.98.70.33:47810&t=pair-token&h=${hash1}`);
     const saved = {
       ...mergeReceiverTarget(null, parsed),
       certHashes: [hash1, hash2],
@@ -234,7 +242,7 @@ describe("certificate hash and pairing expiry helpers", () => {
       name: "Saved Receiver",
     };
     const staleHash = encodeBase64Url(new Uint8Array(32).fill(3));
-    const staleLink = parsePairingUrl(
+    const staleLink = parseRequired(
       `#a=100.98.70.33:47810&t=pair-token&h=${staleHash}`,
     );
 
@@ -251,13 +259,13 @@ describe("certificate hash and pairing expiry helpers", () => {
     const previous = {
       ...mergeReceiverTarget(
         null,
-        parsePairingUrl(`#a=100.98.70.33:47810&t=old-token&h=${hash1}`),
+        parseRequired(`#a=100.98.70.33:47810&t=old-token&h=${hash1}`),
       ),
       certHashes: [hash1, hash2],
       certHashesValidUntil: 200,
       deviceToken: "saved-device-token",
     };
-    const parsed = parsePairingUrl(`#a=100.98.70.33:47810&t=new-token&h=${encodeBase64Url(new Uint8Array(32).fill(3))}`);
+    const parsed = parseRequired(`#a=100.98.70.33:47810&t=new-token&h=${encodeBase64Url(new Uint8Array(32).fill(3))}`);
 
     const merged = mergeReceiverTarget(previous, parsed);
     assert.deepEqual(merged.certHashes, [parsed.certHashB64Url]);
@@ -269,13 +277,13 @@ describe("certificate hash and pairing expiry helpers", () => {
     const previous = {
       ...mergeReceiverTarget(
         null,
-        parsePairingUrl(`#a=100.98.70.33:47810&t=old-token&h=${hash1}`),
+        parseRequired(`#a=100.98.70.33:47810&t=old-token&h=${hash1}`),
       ),
       certHashes: [hash1, hash2],
       certHashesValidUntil: 200,
       deviceToken: "saved-device-token",
     };
-    const parsed = parsePairingUrl(`#a=100.98.70.34:47810&t=new-token&h=${hash1}`);
+    const parsed = parseRequired(`#a=100.98.70.34:47810&t=new-token&h=${hash1}`);
 
     const merged = mergeReceiverTarget(previous, parsed);
     assert.deepEqual(merged.certHashes, [hash1]);
@@ -293,7 +301,7 @@ describe("certificate hash and pairing expiry helpers", () => {
 
 describe("Control stream NDJSON framing and UTF-8 helpers", () => {
   it("encodes and decodes chunked NDJSON messages", () => {
-    const received = [];
+    const received: Record<string, unknown>[] = [];
     const dec = createControlLineDecoder((msg) => received.push(msg));
 
     const m1 = encodeControlMessage({ type: "status", state: "active", device_token: "tok1" });
@@ -309,14 +317,14 @@ describe("Control stream NDJSON framing and UTF-8 helpers", () => {
     dec.push(combined.subarray(m1.length + 5));
 
     assert.equal(received.length, 2);
-    assert.equal(received[0].type, "status");
-    assert.equal(received[0].device_token, "tok1");
-    assert.equal(received[1].type, "stats");
-    assert.equal(received[1].packets, 42);
+    assert.equal(received[0]?.type, "status");
+    assert.equal(received[0]?.device_token, "tok1");
+    assert.equal(received[1]?.type, "stats");
+    assert.equal(received[1]?.packets, 42);
   });
 
   it("ignores oversized and malformed lines without breaking subsequent messages", () => {
-    const received = [];
+    const received: Record<string, unknown>[] = [];
     const dec = createControlLineDecoder((msg) => received.push(msg), 64);
     const enc = new TextEncoder();
 
@@ -325,7 +333,7 @@ describe("Control stream NDJSON framing and UTF-8 helpers", () => {
     dec.push(encodeControlMessage({ type: "status", state: "standby" }));
 
     assert.equal(received.length, 1);
-    assert.equal(received[0].state, "standby");
+    assert.equal(received[0]?.state, "standby");
   });
 
   it("truncates UTF-8 device names without splitting multi-byte characters", () => {

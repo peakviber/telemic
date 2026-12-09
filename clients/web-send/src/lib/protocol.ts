@@ -19,7 +19,46 @@ const textDecoder = new TextDecoder();
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 const ADDR_RE = /^(?:\[[0-9a-fA-F:]+\]|[^:\s/]+):(\d{1,5})$/;
 
-export function decodeBase64Url(str) {
+export interface ParsedPairingTarget {
+  addr: string;
+  token: string;
+  certHashB64Url: string | null;
+  certHash: Uint8Array | null;
+  certHashes: string[];
+  name: string | null;
+}
+
+export interface ReceiverTarget extends ParsedPairingTarget {
+  certHashesValidUntil: number | null;
+  deviceToken: string | null;
+}
+
+export interface AudioDatagramInput {
+  frameMs: number;
+  seq: number;
+  timestampMs: number;
+  frames: Uint8Array[];
+  maxDatagramSize?: number;
+}
+
+export type DecodedDatagram =
+  | {
+      kind: "audio";
+      version: number;
+      frameMs: number;
+      count: number;
+      seq: number;
+      timestampMs: number;
+      frames: Uint8Array[];
+    }
+  | {
+      kind: "ping" | "pong";
+      version: number;
+      pingId: number;
+      sentUs: bigint;
+    };
+
+export function decodeBase64Url(str: unknown): Uint8Array | null {
   if (typeof str !== "string" || str.length === 0 || !B64URL_RE.test(str)) {
     return null;
   }
@@ -39,26 +78,29 @@ export function decodeBase64Url(str) {
   }
 }
 
-export function encodeBase64Url(bytes) {
+export function encodeBase64Url(bytes: ArrayLike<number>): string {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
+    bin += String.fromCharCode(bytes[i] ?? 0);
   }
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-export function normalizeCertHashes(value) {
+export function normalizeCertHashes(value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
-  const hashes = [];
-  for (const hash of value) {
+  const hashes: string[] = [];
+  for (const hash of value as unknown[]) {
     const decoded = decodeBase64Url(hash);
-    if (!decoded || decoded.length !== 32) return [];
+    if (typeof hash !== "string" || !decoded || decoded.length !== 32) return [];
     if (!hashes.includes(hash)) hashes.push(hash);
   }
   return hashes;
 }
 
-export function mergeReceiverTarget(prev, parsed) {
+export function mergeReceiverTarget(
+  prev: ReceiverTarget | null | undefined,
+  parsed: ParsedPairingTarget,
+): ReceiverTarget {
   const certHashB64Url = parsed.certHashB64Url ?? null;
   const prevHashes = normalizeCertHashes(prev?.certHashes);
   const sameReceiver = Boolean(
@@ -81,17 +123,23 @@ export function mergeReceiverTarget(prev, parsed) {
     certHashB64Url: targetCertHashB64Url,
     certHash: targetCertHashB64Url ? decodeBase64Url(targetCertHashB64Url) : null,
     certHashes,
-    certHashesValidUntil: sameReceiver ? (prev.certHashesValidUntil ?? null) : null,
-    name: parsed.name || (sameReceiver ? prev.name : null),
-    deviceToken: sameReceiver ? (prev.deviceToken ?? null) : null,
+    certHashesValidUntil: sameReceiver ? (prev?.certHashesValidUntil ?? null) : null,
+    name: parsed.name || (sameReceiver ? (prev?.name ?? null) : null),
+    deviceToken: sameReceiver ? (prev?.deviceToken ?? null) : null,
   };
 }
 
-export function pairingExpired(validUntil, nowSec) {
-  return Number.isFinite(validUntil) && Number.isFinite(nowSec) && nowSec > validUntil;
+export function pairingExpired(validUntil: unknown, nowSec: unknown): boolean {
+  return (
+    typeof validUntil === "number" &&
+    Number.isFinite(validUntil) &&
+    typeof nowSec === "number" &&
+    Number.isFinite(nowSec) &&
+    nowSec > validUntil
+  );
 }
 
-export function isValidAddr(addr) {
+export function isValidAddr(addr: unknown): boolean {
   if (typeof addr !== "string") return false;
   const m = ADDR_RE.exec(addr);
   if (!m) return false;
@@ -103,12 +151,12 @@ export function isValidAddr(addr) {
  * Parse a Telemic v2 pairing URL or fragment:
  *   https://send.telemic.app/#a=<host:port>&t=<token>[&h=<sha256>][&n=<name>]
  */
-export function parsePairingUrl(input) {
+export function parsePairingUrl(input: unknown): ParsedPairingTarget | null {
   if (typeof input !== "string") return null;
   const trimmed = input.trim();
   if (!trimmed) return null;
 
-  let fragment;
+  let fragment: string;
   const hashIdx = trimmed.indexOf("#");
   if (hashIdx >= 0) {
     fragment = trimmed.slice(hashIdx + 1);
@@ -120,15 +168,15 @@ export function parsePairingUrl(input) {
 
   if (!fragment) return null;
 
-  const params = new Map();
+  const params = new Map<string, string>();
   for (const part of fragment.split("&")) {
     if (!part) continue;
     const eq = part.indexOf("=");
     if (eq <= 0) continue;
     const rawKey = part.slice(0, eq);
     const rawVal = part.slice(eq + 1);
-    let key;
-    let val;
+    let key: string;
+    let val: string;
     try {
       key = decodeURIComponent(rawKey);
       val = decodeURIComponent(rawVal);
@@ -149,7 +197,7 @@ export function parsePairingUrl(input) {
     return null;
   }
 
-  let certHash = null;
+  let certHash: Uint8Array | null = null;
   if (certHashB64Url !== null) {
     certHash = decodeBase64Url(certHashB64Url);
     if (!certHash || certHash.length !== 32) {
@@ -167,21 +215,41 @@ export function parsePairingUrl(input) {
   };
 }
 
-export function buildPairingFragment({ addr, token, certHashB64Url, name }) {
+export function buildPairingFragment({
+  addr,
+  token,
+  certHashB64Url,
+  name,
+}: Pick<ParsedPairingTarget, "addr" | "token" | "certHashB64Url" | "name">): string {
   const parts = [`a=${addr}`, `t=${token}`];
   if (certHashB64Url) parts.push(`h=${certHashB64Url}`);
   if (name) parts.push(`n=${encodeURIComponent(name)}`);
   return `#${parts.join("&")}`;
 }
 
-export function buildSessionUrl(addr, { deviceToken, pairingToken }) {
+export function buildSessionUrl(
+  addr: string,
+  { deviceToken, pairingToken }: { deviceToken?: string | null; pairingToken?: string | null },
+): string {
   if (deviceToken) {
     return `https://${addr}/v2/d/${encodeURIComponent(deviceToken)}`;
   }
-  return `https://${addr}/v2/t/${encodeURIComponent(pairingToken)}`;
+  return `https://${addr}/v2/t/${encodeURIComponent(pairingToken as string)}`;
 }
 
-export function encodeAudioDatagram({ frameMs, seq, timestampMs, frames, maxDatagramSize }) {
+function audioFrame(frames: Uint8Array[], index: number): Uint8Array {
+  const frame = frames[index];
+  if (!frame) throw new RangeError(`Invalid Opus frame at index ${index}`);
+  return frame;
+}
+
+export function encodeAudioDatagram({
+  frameMs,
+  seq,
+  timestampMs,
+  frames,
+  maxDatagramSize,
+}: AudioDatagramInput): Uint8Array {
   if (frameMs !== 10 && frameMs !== 20) {
     throw new RangeError(`Invalid frameMs: ${frameMs} (expected 10 or 20)`);
   }
@@ -191,7 +259,7 @@ export function encodeAudioDatagram({ frameMs, seq, timestampMs, frames, maxData
 
   let count = frames.length;
   for (let i = 0; i < count; i++) {
-    const f = frames[i];
+    const f = audioFrame(frames, i);
     if (!(f instanceof Uint8Array) || f.length === 0 || f.length > 0xffff) {
       throw new RangeError(`Invalid Opus frame at index ${i}`);
     }
@@ -199,13 +267,13 @@ export function encodeAudioDatagram({ frameMs, seq, timestampMs, frames, maxData
 
   let size = AUDIO_HEADER_SIZE;
   for (let i = 0; i < count; i++) {
-    size += 2 + frames[i].length;
+    size += 2 + audioFrame(frames, i).length;
   }
 
   if (typeof maxDatagramSize === "number" && maxDatagramSize > 0) {
     while (count > 1 && size > maxDatagramSize) {
       count--;
-      size -= 2 + frames[count].length;
+      size -= 2 + audioFrame(frames, count).length;
     }
   }
 
@@ -220,7 +288,7 @@ export function encodeAudioDatagram({ frameMs, seq, timestampMs, frames, maxData
 
   let off = AUDIO_HEADER_SIZE;
   for (let i = 0; i < count; i++) {
-    const f = frames[i];
+    const f = audioFrame(frames, i);
     dv.setUint16(off, f.length, false);
     out.set(f, off + 2);
     off += 2 + f.length;
@@ -228,7 +296,7 @@ export function encodeAudioDatagram({ frameMs, seq, timestampMs, frames, maxData
   return out;
 }
 
-function encodePingPong(kind, pingId, sentUs) {
+function encodePingPong(kind: number, pingId: number, sentUs: bigint | number | string): Uint8Array {
   const out = new Uint8Array(PING_PONG_SIZE);
   const dv = new DataView(out.buffer);
   out[0] = PROTOCOL_VERSION;
@@ -238,31 +306,31 @@ function encodePingPong(kind, pingId, sentUs) {
   return out;
 }
 
-export function encodePing(pingId, sentUs) {
+export function encodePing(pingId: number, sentUs: bigint | number | string): Uint8Array {
   return encodePingPong(KIND_PING, pingId, sentUs);
 }
 
-export function encodePong(pingId, sentUs) {
+export function encodePong(pingId: number, sentUs: bigint | number | string): Uint8Array {
   return encodePingPong(KIND_PONG, pingId, sentUs);
 }
 
-export function decodeDatagram(input) {
+export function decodeDatagram(input: Uint8Array | ArrayBuffer | ArrayLike<number>): DecodedDatagram | null {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (bytes.length < 2 || bytes[0] !== PROTOCOL_VERSION) {
     return null;
   }
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const kind = bytes[1];
+  const kind = bytes[1] ?? 0;
 
   if (kind === KIND_AUDIO) {
     if (bytes.length < AUDIO_HEADER_SIZE) return null;
-    const frameMs = bytes[2];
+    const frameMs = bytes[2] ?? 0;
     if (frameMs !== 10 && frameMs !== 20) return null;
-    const count = bytes[3];
+    const count = bytes[3] ?? 0;
     if (count < 1 || count > MAX_AUDIO_FRAMES) return null;
     const seq = dv.getUint32(4, false);
     const timestampMs = dv.getUint32(8, false);
-    const frames = [];
+    const frames: Uint8Array[] = [];
     let off = AUDIO_HEADER_SIZE;
     for (let i = 0; i < count; i++) {
       if (off + 2 > bytes.length) return null;
@@ -296,7 +364,7 @@ export function decodeDatagram(input) {
   return null;
 }
 
-export function truncateUtf8(str, maxBytes = MAX_DEVICE_NAME_BYTES) {
+export function truncateUtf8(str: unknown, maxBytes = MAX_DEVICE_NAME_BYTES): string {
   if (typeof str !== "string") return "";
   let out = "";
   let used = 0;
@@ -309,7 +377,7 @@ export function truncateUtf8(str, maxBytes = MAX_DEVICE_NAME_BYTES) {
   return out;
 }
 
-export function encodeControlMessage(msg) {
+export function encodeControlMessage(msg: unknown): Uint8Array {
   const line = `${JSON.stringify(msg)}\n`;
   const bytes = textEncoder.encode(line);
   if (bytes.length > MAX_CONTROL_LINE_BYTES) {
@@ -322,7 +390,10 @@ export function encodeControlMessage(msg) {
  * Stateful newline-delimited JSON decoder for a control stream.
  * Calls `onMessage(parsedObj)` for each valid JSON line.
  */
-export function createControlLineDecoder(onMessage, maxLineBytes = MAX_CONTROL_LINE_BYTES) {
+export function createControlLineDecoder(
+  onMessage: (msg: Record<string, unknown>) => void,
+  maxLineBytes = MAX_CONTROL_LINE_BYTES,
+): { push(chunk: Uint8Array | ArrayBuffer | ArrayLike<number>): void } {
   let buf = new Uint8Array(0);
   let discardUntilNewline = false;
 
@@ -352,7 +423,7 @@ export function createControlLineDecoder(onMessage, maxLineBytes = MAX_CONTROL_L
           try {
             const obj = JSON.parse(text);
             if (obj && typeof obj === "object") {
-              onMessage(obj);
+              onMessage(obj as Record<string, unknown>);
             }
           } catch {
             // Ignore malformed JSON lines.
