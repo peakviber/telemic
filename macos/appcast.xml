@@ -3,16 +3,16 @@
   <channel>
     <title>Telemic</title>
     <item>
-      <title>Telemic 1.0.0-alpha.1</title>
-      <pubDate>Wed, 09 Dec 2026 08:27:40 +0000</pubDate>
-      <sparkle:version>1000000000001</sparkle:version>
-      <sparkle:shortVersionString>1.0.0-alpha.1</sparkle:shortVersionString>
+      <title>Telemic 1.0.0-alpha.2</title>
+      <pubDate>Wed, 09 Dec 2026 09:33:12 +0000</pubDate>
+      <sparkle:version>1000000000002</sparkle:version>
+      <sparkle:shortVersionString>1.0.0-alpha.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <link>https://github.com/peakviber/telemic/commit/8de0ce68bdbc7a753aecfe3d18e583ea29025882</link>
-      <description><![CDATA[<p dir="auto">Merge pull request <a class="issue-link js-issue-link" data-error-text="Failed to load title" data-id="6890697646" data-permission-text="Title is private" data-url="https://github.com/peakviber/telemic/issues/40" data-hovercard-type="pull_request" data-hovercard-url="/peakviber/telemic/pull/40/hovercard" href="https://github.com/peakviber/telemic/pull/40">#40</a> from peakviber/devin/1796803983-receiver-app-version</p>
-<p dir="auto"><a href="https://github.com/peakviber/telemic/commit/8de0ce68bdbc7a753aecfe3d18e583ea29025882">View commit</a></p>]]></description>
+      <link>https://github.com/peakviber/telemic/commit/18ccb4286b7b7af5be4141ea69aa6f1a0d3222c6</link>
+      <description><![CDATA[<p dir="auto">Merge pull request <a class="issue-link js-issue-link" data-error-text="Failed to load title" data-id="6891724592" data-permission-text="Title is private" data-url="https://github.com/peakviber/telemic/issues/41" data-hovercard-type="pull_request" data-hovercard-url="/peakviber/telemic/pull/41/hovercard" href="https://github.com/peakviber/telemic/pull/41">#41</a> from peakviber/devin/1796806006-glass-panel</p>
+<p dir="auto"><a href="https://github.com/peakviber/telemic/commit/18ccb4286b7b7af5be4141ea69aa6f1a0d3222c6">View commit</a></p>]]></description>
       <sparkle:channel>alpha</sparkle:channel>
-      <enclosure url="https://github.com/peakviber/telemic/releases/download/alpha/Telemic-1.0.0-alpha.1.dmg" type="application/octet-stream" sparkle:edSignature="URRLex3EVdFhGEepQ5Vj08sphOt4EsQcna4PQzgtuh9cSHHbUwpTEyPQSjZe6gmBCQLco263wrH4h8mqbYkbCw==" length="12996121"/>
+      <enclosure url="https://github.com/peakviber/telemic/releases/download/alpha/Telemic-1.0.0-alpha.2.dmg" type="application/octet-stream" sparkle:edSignature="BNYR+KU7B2donN7WUpAo786K3RWuxcnXcu8gw2JSyHr5WbanlP/GxMuwp4sdw/WDHvGvZlqQgIwFWD0pp4KzAA==" length="13049771"/>
     </item>
   </channel>
 </rss>
