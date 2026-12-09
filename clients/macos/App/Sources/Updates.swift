@@ -1,17 +1,31 @@
 import AppKit
+import Observation
 import Sparkle
 
 /// Sparkle auto-update. Only signed releases update themselves: an ad-hoc (self-built)
 /// copy is left alone, so a developer's build is never replaced by a download.
-final class Updates: NSObject, SPUStandardUserDriverDelegate {
+@Observable
+final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     static let shared = Updates()
     private var controller: SPUStandardUpdaterController?
 
     var available: Bool { controller != nil }
 
+    var channel: UpdateChannel = .load(from: .standard, version: AppVersion.current) {
+        didSet {
+            guard channel != oldValue else { return }
+            UserDefaults.standard.set(channel.rawValue, forKey: UpdateChannel.defaultsKey)
+            controller?.updater.resetUpdateCycle()
+        }
+    }
+
     func start() {
         guard controller == nil, Signing.teamID != nil else { return }
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+    }
+
+    func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        channel == .alpha ? ["alpha"] : []
     }
 
     /// The user's "check automatically" choice (stored by Sparkle in our defaults; the

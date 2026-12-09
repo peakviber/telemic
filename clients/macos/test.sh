@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
+python3 -B Tests/release_tools_test.py
 
 if ! command -v cargo >/dev/null 2>&1; then
   for d in "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin; do
@@ -20,7 +21,7 @@ if [ ! -f "$CORE_DIR/target/$HOST_TRIPLE/release/libtelemic_core.a" ]; then
   MACOSX_DEPLOYMENT_TARGET=26.0 cargo build --release --manifest-path "$CORE_DIR/Cargo.toml" --target "$HOST_TRIPLE"
 fi
 
-CORE=(App/Sources/Support.swift App/Sources/Migration.swift App/Sources/Receiver.swift)
+CORE=(App/Sources/Support.swift App/Sources/Migration.swift App/Sources/Receiver.swift App/Sources/UpdateChannel.swift)
 swiftc -O -swift-version 5 \
   -import-objc-header "$CORE_DIR/include/telemic.h" \
   -L "$CORE_DIR/target/$HOST_TRIPLE/release" -ltelemic_core \

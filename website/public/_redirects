@@ -1,3 +1,6 @@
 # Stable download link: GitHub sends latest/download/<name> to that file in the newest
 # release, and the Release workflow attaches every DMG under the fixed name Telemic.dmg too.
 /download https://github.com/peakviber/telemic/releases/latest/download/Telemic.dmg 302
+
+# Sparkle's shared Stable and Alpha appcast is published by the Release workflow.
+/updates/macos/appcast.xml https://raw.githubusercontent.com/peakviber/telemic/updates/macos/appcast.xml 302

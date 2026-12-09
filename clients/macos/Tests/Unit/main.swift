@@ -48,6 +48,26 @@ test("pairing: parse plain addresses and reject invalid input") {
 
 // MARK: - PeerVersion & Audio
 
+test("updates: default channel follows the installed version") {
+    check(UpdateChannel.defaultChannel(for: "1.0.0") == .stable, "stable build")
+    check(UpdateChannel.defaultChannel(for: "1.0.0-alpha.1") == .alpha, "alpha build")
+    check(UpdateChannel.defaultChannel(for: nil) == .stable, "missing version")
+}
+
+test("updates: first launch saves the default and upgrades keep the channel") {
+    let suite = "com.peakviber.telemic.updatechanneltest"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    check(UpdateChannel.load(from: defaults, version: "1.0.0-alpha.1") == .alpha, "alpha first launch")
+    check(defaults.string(forKey: "updateChannel") == "alpha", "alpha saved")
+    check(UpdateChannel.load(from: defaults, version: "1.0.0") == .alpha, "alpha retained on stable upgrade")
+    defaults.removePersistentDomain(forName: suite)
+    check(UpdateChannel.load(from: defaults, version: "1.0.0") == .stable, "stable first launch")
+    check(defaults.string(forKey: "updateChannel") == "stable", "stable saved")
+}
+
 test("version: comparison note") {
     check(PeerVersion.known("1.0.0").note(ours: "1.0.0") == nil, "same version: no note")
     check(PeerVersion.known("1.1.0").note(ours: "1.0.0") != nil, "different version: note")
