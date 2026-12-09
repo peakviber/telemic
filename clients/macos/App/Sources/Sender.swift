@@ -269,10 +269,20 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
         var resolved = raw
         if var t = resolved, let existing = saved.first(where: { $0.addr == t.addr }) {
             if t.deviceToken == nil, t.token == nil { t.deviceToken = existing.deviceToken }
-            if t.certHash == nil { t.certHash = existing.certHash }
-            if t.certHashes == nil { t.certHashes = existing.certHashes }
-            if t.certHashesValidUntil == nil {
+            if t.certHash == nil {
+                t.certHash = existing.certHash
+                t.certHashes = existing.certHashes ?? existing.certHash.map { [$0] }
                 t.certHashesValidUntil = existing.certHashesValidUntil
+            } else if let certHash = t.certHash {
+                var existingHashes = existing.certHashes ?? []
+                if existingHashes.contains(certHash) || existing.certHash == certHash {
+                    if !existingHashes.contains(certHash) { existingHashes.append(certHash) }
+                    t.certHashes = existingHashes
+                    t.certHashesValidUntil = existing.certHashesValidUntil
+                } else {
+                    t.certHashes = [certHash]
+                    t.certHashesValidUntil = nil
+                }
             }
             if t.name == nil { t.name = existing.name }
             resolved = t
