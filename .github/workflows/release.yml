@@ -292,14 +292,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && 'refs/heads/main' || github.sha }}
+          fetch-depth: 0
 
       - name: Skip stale Alpha runs
         run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           SHA=$(git rev-parse HEAD)
-          MAIN=$(git rev-parse refs/remotes/origin/main)
-          if [ "$SHA" != "$MAIN" ]; then
-            echo "::notice::Skipping Alpha for $SHA because main has advanced to $MAIN."
+          NEWER=$(git log -1 --format=%h "$SHA..refs/remotes/origin/main" -- \
+            ':(top)clients/macos' ':(top)core' ':(top).github/workflows/release.yml')
+          if [ -n "$NEWER" ]; then
+            echo "::notice::Skipping Alpha for $SHA because $NEWER on main changes Alpha build paths."
             exit 0
           fi
           echo "ALPHA_SHA=$SHA" >> "$GITHUB_ENV"
