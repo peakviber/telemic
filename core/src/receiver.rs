@@ -601,6 +601,20 @@ impl Receiver {
 
     pub fn forget(&self, peer_id: &str) {
         let mut g = self.inner.lock().unwrap();
+        let pairing_token = random_token_b64url();
+        g.pairing_token = pairing_token.clone();
+        g.identity_store.pairing_token = pairing_token;
+        if let Err(error) = g.identity_store.save() {
+            eprintln!("failed to persist receiver identity after forgetting peer: {error:#}");
+        }
+        g.pairing_urls = build_all_pairing_urls(
+            &g.page_url,
+            &g.ips,
+            g.port,
+            &g.pairing_token,
+            g.cert_hash,
+            &g.receiver_name,
+        );
         let rname = g.receiver_name.clone();
         let receiver_version = g.receiver_version.clone();
         let cert_hashes = g.cert_hashes.clone();

@@ -187,6 +187,78 @@ mod e2e_tests {
     }
 
     #[tokio::test]
+    async fn forgetting_peer_rotates_and_persists_pairing_token() {
+        let dir = TestDir::new();
+        let receiver = Receiver::start(
+            ReceiverConfig {
+                port: Some(0),
+                state_dir: Some(dir.0.to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+            Arc::new(|_| {}),
+        )
+        .await
+        .expect("receiver start");
+        let before = receiver.snapshot();
+        let target = before
+            .pairing_urls
+            .iter()
+            .find(|url| url.contains("127.0.0.1"))
+            .and_then(|url| PairingTarget::parse(url).ok())
+            .expect("local pairing target");
+        let sender = Sender::connect(SenderConfig {
+            addr: target.addr.clone(),
+            path: format!("/v2/t/{}", before.pairing_token),
+            cert_hash: target.cert_hash,
+            cert_hashes: Vec::new(),
+            device_id: "forgotten-pairing-token-test".into(),
+            device_name: "Forgotten Pairing Token Test".into(),
+            client: "test".into(),
+            version: "1.0".into(),
+            frame_ms: 10,
+        })
+        .await
+        .expect("sender connects with initial pairing token");
+        for _ in 0..50 {
+            if sender.status().link_state == Some(LinkState::Active) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(sender.status().link_state, Some(LinkState::Active));
+
+        receiver.forget("forgotten-pairing-token-test");
+        let after = receiver.snapshot();
+        assert_ne!(after.pairing_token, before.pairing_token);
+        assert_ne!(after.pairing_urls, before.pairing_urls);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let reloaded = IdentityStore::load_at(Some(&dir.0), now).unwrap();
+        assert_eq!(reloaded.pairing_token, after.pairing_token);
+
+        sender.disconnect();
+        let old_token_result = Sender::connect(SenderConfig {
+            addr: target.addr,
+            path: format!("/v2/t/{}", before.pairing_token),
+            cert_hash: target.cert_hash,
+            cert_hashes: Vec::new(),
+            device_id: "old-pairing-token-test".into(),
+            device_name: "Old Pairing Token Test".into(),
+            client: "test".into(),
+            version: "1.0".into(),
+            frame_ms: 10,
+        })
+        .await;
+        assert!(
+            old_token_result.is_err(),
+            "forgotten pairing token must not open a session"
+        );
+        receiver.stop_and_wait().await;
+    }
+
+    #[tokio::test]
     async fn sender_pinned_to_rotated_next_certificate_connects() {
         let dir = TestDir::new();
         let now = std::time::SystemTime::now()
