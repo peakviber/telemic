@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.onClose = { [weak self] in self?.model.setPanelVisible(false) }
 
         model.onOpenPanel = { [weak self] in self?.showPanel() }
+        Updates.shared.onPresentAlert = { [weak self] in self?.panel.dismiss() }
         observeMenuIcon()
     }
 

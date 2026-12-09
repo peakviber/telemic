@@ -68,6 +68,70 @@ test("updates: first launch saves the default and upgrades keep the channel") {
     check(defaults.string(forKey: "updateChannel") == "stable", "stable saved")
 }
 
+test("updates: offer Stable only when switching away from Alpha on an installed Alpha") {
+    let alpha = "1.0.0-alpha.3"
+    check(UpdateChannel.shouldOfferStable(from: .alpha, to: .stable, installedVersion: alpha), "offer for installed Alpha")
+    check(!UpdateChannel.shouldOfferStable(from: .alpha, to: .stable, installedVersion: "1.0.0"), "installed Stable")
+    check(!UpdateChannel.shouldOfferStable(from: .stable, to: .alpha, installedVersion: alpha), "switch to Alpha")
+    check(!UpdateChannel.shouldOfferStable(from: .stable, to: .stable, installedVersion: alpha), "no switch")
+    check(!UpdateChannel.shouldOfferStable(from: .alpha, to: .stable, installedVersion: nil), "missing version")
+}
+
+func appcast(_ items: String) -> Data {
+    Data("""
+    <?xml version="1.0" encoding="utf-8"?>
+    <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+      <channel>
+        <title>Telemic</title>
+        \(items)
+      </channel>
+    </rss>
+    """.utf8)
+}
+
+let alphaItem = """
+<item>
+  <title>Telemic 1.0.0-alpha.2</title>
+  <pubDate>Wed, 09 Dec 2026 09:33:12 +0000</pubDate>
+  <sparkle:version>1000000000002</sparkle:version>
+  <sparkle:shortVersionString>1.0.0-alpha.2</sparkle:shortVersionString>
+  <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+  <description><![CDATA[<p>Alpha build</p>]]></description>
+  <sparkle:channel>alpha</sparkle:channel>
+  <enclosure url="https://github.com/peakviber/telemic/releases/download/alpha/Telemic-1.0.0-alpha.2.dmg" type="application/octet-stream" length="13049771"/>
+</item>
+"""
+
+test("updates: find a Stable build in the shared feed") {
+    let url = "https://github.com/peakviber/telemic/releases/download/v1.0.0/Telemic-1.0.0.dmg"
+    let stable = UpdateChannel.latestStable(inFeed: appcast("""
+    \(alphaItem)
+    <item>
+      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+      <enclosure url="\(url)"/>
+    </item>
+    """))
+    check(stable?.version == "1.0.0", "use Stable short version")
+    check(stable?.url.absoluteString == url, "use Stable enclosure URL")
+
+    let emptyChannel = UpdateChannel.latestStable(inFeed: appcast("""
+    <item xmlns:sp="http://www.andymatuschak.org/xml-namespaces/sparkle">
+      <sp:channel/>
+      <sp:shortVersionString>1.0.0</sp:shortVersionString>
+      <enclosure url="\(url)"/>
+    </item>
+    """))
+    check(emptyChannel?.version == "1.0.0", "empty channel with an alternate Sparkle prefix")
+}
+
+test("updates: do not offer a download when the feed has no usable Stable item") {
+    check(UpdateChannel.latestStable(inFeed: appcast(alphaItem)) == nil, "Alpha-only feed")
+    check(UpdateChannel.latestStable(inFeed: appcast("""
+    <item><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString></item>
+    """)) == nil, "missing enclosure")
+    check(UpdateChannel.latestStable(inFeed: Data("garbage".utf8)) == nil, "malformed XML")
+}
+
 test("version: comparison note") {
     check(PeerVersion.known("1.0.0").note(ours: "1.0.0") == nil, "same version: no note")
     check(PeerVersion.known("1.1.0").note(ours: "1.0.0") != nil, "different version: note")

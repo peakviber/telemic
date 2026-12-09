@@ -172,7 +172,7 @@ struct MoreMenu: View {
                        isOn: Binding(get: { Updates.shared.automaticallyChecks },
                                      set: { Updates.shared.automaticallyChecks = $0 }))
                 Picker(L("更新通道", "Update Channel"),
-                       selection: Binding(get: { Updates.shared.channel }, set: { Updates.shared.channel = $0 })) {
+                       selection: Binding(get: { Updates.shared.channel }, set: { Updates.shared.select($0) })) {
                     Text(L("正式版", "Stable")).tag(UpdateChannel.stable)
                     Text(L("Alpha（自动构建）", "Alpha (automatic builds)")).tag(UpdateChannel.alpha)
                 }
