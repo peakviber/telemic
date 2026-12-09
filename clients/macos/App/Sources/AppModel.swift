@@ -2,7 +2,6 @@ import AppKit
 import CoreAudio
 import Observation
 import ServiceManagement
-import SwiftUI
 
 enum Role: String { case send, receive }
 
@@ -136,16 +135,7 @@ final class AppModel {
 
     private func apply(_ s: ReceiverEngine.Snapshot) {
         if s.actions < receiverSent, Date().timeIntervalSince(receiverSentAt) < 1 { return }
-        guard receiver != s else { return }
-        func shape(_ x: ReceiverEngine.Snapshot) -> [String] {
-            ["\(x.selected ?? "-")", x.primaryPairingURL ?? "-"]
-                + x.peers.map { "\($0.id)|\($0.online)|\($0.approved)" }
-        }
-        if shape(receiver) != shape(s) {
-            withAnimation(PanelAnimation.curve) { receiver = s }
-        } else {
-            receiver = s
-        }
+        if receiver != s { receiver = s }
     }
 
     private func apply(_ s: SenderEngine.Snapshot) {
@@ -153,15 +143,11 @@ final class AppModel {
         if sender != s { sender = s }
     }
 
-    private func onReceiver(animated: Bool = false, _ edit: (inout ReceiverEngine.Snapshot) -> Void, _ send: (ReceiverEngine) -> Void) {
+    private func onReceiver(_ edit: (inout ReceiverEngine.Snapshot) -> Void, _ send: (ReceiverEngine) -> Void) {
         guard let e = receiverEngine else { return }
         receiverSent += 1
         receiverSentAt = Date()
-        if animated {
-            withAnimation(PanelAnimation.curve) { edit(&receiver) }
-        } else {
-            edit(&receiver)
-        }
+        edit(&receiver)
         send(e)
     }
 
@@ -223,7 +209,7 @@ final class AppModel {
     }
 
     func decide(_ id: String, approve: Bool) {
-        onReceiver(animated: true, { s in
+        onReceiver({ s in
             if approve {
                 Self.editPeer(&s, id) { $0.approved = true }
                 if s.selected == nil, !s.stopped { s.selected = id }
@@ -234,14 +220,14 @@ final class AppModel {
     }
 
     func forget(_ id: String) {
-        onReceiver(animated: true, { s in
+        onReceiver({ s in
             s.peers.removeAll { $0.id == id }
             if s.selected == id { s.selected = nil }
         }) { $0.forget(id) }
     }
 
     func select(_ id: String) {
-        onReceiver(animated: true, { s in
+        onReceiver({ s in
             s.selected = id
             s.stopped = false
             for i in s.peers.indices { s.peers[i].audible = s.peers[i].id == id && s.peers[i].approved }
@@ -249,7 +235,7 @@ final class AppModel {
     }
 
     func stopReceiving() {
-        onReceiver(animated: true, { s in
+        onReceiver({ s in
             s.selected = nil
             s.stopped = true
             for i in s.peers.indices { s.peers[i].audible = false }
@@ -441,23 +427,6 @@ final class AppModel {
         case .standby: return L("对方在听另一台设备", "They're listening to another device")
         default: return nil
         }
-    }
-
-    var layoutKey: String {
-        var k = [role?.rawValue ?? "-", statusTitle, statusSubtitle ?? "-", loginError ?? "-", "\(v2NoticePending)"]
-        switch role {
-        case .receive:
-            k += ["\(driver)", "\(driverBusy)", driverError ?? "-", receiver.error ?? "-", "\(telemicIsDefault)",
-                  receiver.selected ?? "-", "\(showQR)", selectedPairingAddr ?? "-", activePairingURL ?? "-"]
-            k += receiver.peers.map { "\($0.id)|\($0.online)|\($0.approved)|\($0.version)" }
-        case .send:
-            k += [sender.target?.addr ?? "-", "\(sender.link)", sender.deniedBy ?? "-",
-                  sender.warning ?? "-", "\(sender.micDenied)", "\(manualError)", "\(sender.receiverVersion)"]
-            k += sender.saved.map(\.id)
-        case nil:
-            break
-        }
-        return k.joined(separator: "\u{1F}")
     }
 
     var senderConnected: Bool { role == .send && (sender.link == .active || sender.link == .standby) }
