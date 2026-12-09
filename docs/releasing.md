@@ -23,7 +23,7 @@ Each part of `X.Y.Z` must be in `0…999`. The marketing version is `X.Y.Z` for 
 
 ## Alpha builds are automatic
 
-No release creation or version bookkeeping is needed. Pushes to `main` that change macOS code, `core/`, or the Release workflow build the pushed commit. The rolling [Telemic Alpha prerelease](https://github.com/peakviber/telemic/releases/tag/alpha) keeps the newest three Alpha DMGs. Its tag moves to the last build, and its Sparkle notes link to the commit. Alpha never updates Homebrew or the legacy feed.
+No release creation or version bookkeeping is needed. Pushes to `main` that change macOS code, `core/`, or the Release workflow build the pushed commit if it is still the head of `main`. Stale queued builds or reruns are skipped so older code cannot be published with a newer version. The rolling [Telemic Alpha prerelease](https://github.com/peakviber/telemic/releases/tag/alpha) keeps the newest three Alpha DMGs. Its tag moves to the last build, and its Sparkle notes link to the commit. Alpha never updates Homebrew or the legacy feed.
 
 The Alpha base is the largest of the version in [the app's Info.plist](../clients/macos/App/Info.plist), the latest Stable version plus one patch, and the existing Alpha feed base. For instance, shipping `1.0.0` starts `1.0.1-alpha.1` for the next build unless the plist or feed already points higher. If the Alpha counter runs out, the workflow advances the patch and starts at `alpha.1`; a patch overflow carries to the minor (and then major). To start work on a new minor or major, change only `CFBundleShortVersionString` in that plist to the new base (e.g. `1.1.0`); the workflow sets both version fields in each build.
 
@@ -35,7 +35,7 @@ Run the workflow on `main` with the existing Stable tag to rebuild its DMG:
 gh workflow run release.yml --repo peakviber/telemic --ref main -f tag=vX.Y.Z
 ```
 
-To force an Alpha build from `main`:
+To force an Alpha build from the current head of `main`:
 
 ```sh
 gh workflow run release.yml --repo peakviber/telemic --ref main -f alpha=true

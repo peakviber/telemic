@@ -93,6 +93,7 @@ jobs:
       # runner and refuse to ship from anything older than the macOS 26 SDK.
       - &xcode
         name: Newest Xcode
+        if: &current-alpha github.job != 'alpha' || env.ALPHA_SHA != ''
         run: |
           XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
           sudo xcode-select -s "$XCODE"
@@ -102,12 +103,14 @@ jobs:
 
       - &rust
         name: Rust and CMake
+        if: *current-alpha
         run: |
           command -v cmake >/dev/null || brew install cmake
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - &plist
         name: Set app version
+        if: *current-alpha
         run: |
           plutil -replace CFBundleShortVersionString -string "$VERSION" App/Info.plist
           plutil -replace CFBundleVersion -string "$BUILD" App/Info.plist
@@ -116,6 +119,7 @@ jobs:
       # make-dmg.sh lays out the installer window with dmgbuild (headless, no Finder scripting).
       - &dmg
         name: DMG tools
+        if: *current-alpha
         run: |
           python3 -m venv "$RUNNER_TEMP/dmgbuild"
           "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet --disable-pip-version-check -r dmg/requirements.txt
@@ -124,6 +128,7 @@ jobs:
 
       - &signing
         name: Signing keychain
+        if: *current-alpha
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
@@ -144,6 +149,7 @@ jobs:
 
       - &keys
         name: Notary and Sparkle keys
+        if: *current-alpha
         env:
           NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -171,6 +177,7 @@ jobs:
 
       - &build
         name: Build, notarize, sign the update feed
+        if: *current-alpha
         env:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
@@ -191,6 +198,7 @@ jobs:
 
       - &read-feed
         name: Check out the shared Sparkle feed
+        if: *current-alpha
         run: |
           FEED_DIR="$RUNNER_TEMP/updates"
           REMOTE=$(git ls-remote --heads origin refs/heads/updates)
@@ -205,6 +213,7 @@ jobs:
 
       - &publish-feed
         name: Publish the shared Sparkle feed
+        if: *current-alpha
         env:
           CHANNEL: ${{ github.job == 'alpha' && 'alpha' || 'stable' }}
         run: |
@@ -282,10 +291,22 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'refs/heads/main' || github.sha }}
+
+      - name: Skip stale Alpha runs
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          SHA=$(git rev-parse HEAD)
+          MAIN=$(git rev-parse refs/remotes/origin/main)
+          if [ "$SHA" != "$MAIN" ]; then
+            echo "::notice::Skipping Alpha for $SHA because main has advanced to $MAIN."
+            exit 0
+          fi
+          echo "ALPHA_SHA=$SHA" >> "$GITHUB_ENV"
 
       - *read-feed
       - name: Select the next Alpha version
+        if: *current-alpha
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -297,7 +318,7 @@ jobs:
           VERSION_INFO=$(python3 -B "$TOOL_DIR/version.py" alpha --plist-version "$PLIST_VERSION" \
             --latest-stable "${LATEST#v}" --feed "$FEED_DIR/macos/appcast.xml")
           read -r VERSION BUILD <<< "$VERSION_INFO"
-          RELEASE_LINK="https://github.com/$GH_REPO/commit/$GITHUB_SHA"
+          RELEASE_LINK="https://github.com/$GH_REPO/commit/$ALPHA_SHA"
           RELEASE_ASSET_URL="https://github.com/$GH_REPO/releases/download/alpha/Telemic-$VERSION.dmg"
           {
             echo "VERSION=$VERSION"
@@ -314,6 +335,7 @@ jobs:
       - *keys
 
       - name: Alpha release notes
+        if: *current-alpha
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -324,6 +346,7 @@ jobs:
       - *build
 
       - name: Upload Alpha DMG and retain the newest three
+        if: *current-alpha
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -333,12 +356,12 @@ jobs:
             fi
           elif [ "$RELEASE" = "release not found" ]; then
             gh release create alpha --prerelease --latest=false --title "Telemic Alpha" \
-              --notes "Automatic builds of main." --target "$GITHUB_SHA"
+              --notes "Automatic builds of main." --target "$ALPHA_SHA"
           else
             echo "$RELEASE" >&2
             exit 1
           fi
-          git push -f origin "$GITHUB_SHA:refs/tags/alpha"
+          git push -f origin "$ALPHA_SHA:refs/tags/alpha"
           gh release upload alpha "dist/Telemic-$VERSION.dmg" --clobber
           OLD_ASSETS=$(gh release view alpha --json assets --jq \
             '[.assets[] | select(.name | test("^Telemic-[0-9]+\\.[0-9]+\\.[0-9]+-alpha\\.[0-9]+\\.dmg$"))] | sort_by(.createdAt) | reverse | .[3:][].name')
