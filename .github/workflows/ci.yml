@@ -1,7 +1,7 @@
 # Pull request checks for Telemic:
 #   App      — macOS app + driver (builds ad-hoc signed, runs test.sh)
 #   Core     — Rust core (core/) and CLI (clients/cli/) tests
-#   Web Send — browser sender (clients/web-send/) protocol & unit tests
+#   Web Send — browser sender lint, protocol tests, and static build
 #
 # The marketing site (website/) needs no check here: Cloudflare builds a preview for every push.
 #
@@ -129,11 +129,14 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Test web-send
+      - name: Lint, test, and build web-send
         run: |
           if [ ! -f clients/web-send/package.json ]; then
             echo "clients/web-send/package.json not present yet; skipping."
             exit 0
           fi
           cd clients/web-send
+          npm ci
+          npm run lint
           npm test
+          npm run build
