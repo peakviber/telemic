@@ -102,17 +102,22 @@ enum SelfTest {
         }
         say("ok   approved device token persisted (\(approvedTokens().count) token)")
 
-        // Stream 1.5 s of 440 Hz in real time (10 ms frames = 480 samples).
+        // Stream 1.5 s of 440 Hz in real time (10 ms frames = 480 samples), paced against
+        // wall-clock time so macOS RunLoop timer coalescing doesn't starve the receiver.
         snapshotChanges = 0
         hearingChanges = 0
         var phase = 0.0
-        for _ in 0..<150 {
+        let streamStart = Date()
+        for i in 0..<150 {
             let chunk = (0..<480).map { _ -> Float in
                 phase += 2 * .pi * 440 / Audio.sampleRate
                 return 0.3 * Float(sin(phase))
             }
             sender.pushAsync(chunk)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            let nextTick = streamStart.addingTimeInterval(Double(i + 1) * 0.01)
+            if nextTick > Date() {
+                RunLoop.main.run(until: nextTick)
+            }
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let peer = last.peers.first
