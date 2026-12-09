@@ -11,6 +11,7 @@ import {
   encodeAudioDatagram,
   encodeControlMessage,
   encodePing,
+  mergeReceiverTarget,
   normalizeCertHashes,
   pairingExpired,
   parsePairingUrl,
@@ -506,18 +507,7 @@ function resetStats() {
 
 function applyParsedReceiver(parsed, { updateHash = true } = {}) {
   stopQrScanner();
-  const prev = target;
-  const sameAddr = prev && prev.addr === parsed.addr;
-  target = {
-    addr: parsed.addr,
-    token: parsed.token,
-    certHashB64Url: parsed.certHashB64Url,
-    certHash: parsed.certHash,
-    certHashes: normalizeCertHashes(parsed.certHashes),
-    certHashesValidUntil: null,
-    name: parsed.name || (sameAddr ? prev.name : null),
-    deviceToken: sameAddr ? prev.deviceToken : null,
-  };
+  target = mergeReceiverTarget(target, parsed);
   saveReceiver(target);
   showPairCard = false;
   pairErrorVisible = false;

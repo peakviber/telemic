@@ -16,6 +16,7 @@ import {
   encodeControlMessage,
   encodePing,
   encodePong,
+  mergeReceiverTarget,
   normalizeCertHashes,
   pairingExpired,
   parsePairingUrl,
@@ -206,6 +207,57 @@ describe("certificate hash and pairing expiry helpers", () => {
   it("rejects the whole list if any certificate hash is invalid", () => {
     assert.deepEqual(normalizeCertHashes([hash1, "not-a-hash"]), []);
     assert.deepEqual(normalizeCertHashes([hash1, encodeBase64Url(new Uint8Array(31))]), []);
+  });
+
+  it("preserves saved receiver state when reapplying the same pairing link", () => {
+    const parsed = parsePairingUrl(`#a=100.98.70.33:47810&t=pair-token&h=${hash1}`);
+    const saved = {
+      ...mergeReceiverTarget(null, parsed),
+      certHashes: [hash1, hash2],
+      certHashesValidUntil: 200,
+      deviceToken: "saved-device-token",
+    };
+
+    const merged = mergeReceiverTarget(saved, parsed);
+    assert.deepEqual(merged.certHashes, [hash1, hash2]);
+    assert.equal(merged.certHashesValidUntil, 200);
+    assert.equal(merged.deviceToken, "saved-device-token");
+  });
+
+  it("drops saved receiver state for an unknown hash at the same address", () => {
+    const previous = {
+      ...mergeReceiverTarget(
+        null,
+        parsePairingUrl(`#a=100.98.70.33:47810&t=old-token&h=${hash1}`),
+      ),
+      certHashes: [hash1, hash2],
+      certHashesValidUntil: 200,
+      deviceToken: "saved-device-token",
+    };
+    const parsed = parsePairingUrl(`#a=100.98.70.33:47810&t=new-token&h=${encodeBase64Url(new Uint8Array(32).fill(3))}`);
+
+    const merged = mergeReceiverTarget(previous, parsed);
+    assert.deepEqual(merged.certHashes, [parsed.certHashB64Url]);
+    assert.equal(merged.certHashesValidUntil, null);
+    assert.equal(merged.deviceToken, null);
+  });
+
+  it("treats a different address as a fresh receiver pairing", () => {
+    const previous = {
+      ...mergeReceiverTarget(
+        null,
+        parsePairingUrl(`#a=100.98.70.33:47810&t=old-token&h=${hash1}`),
+      ),
+      certHashes: [hash1, hash2],
+      certHashesValidUntil: 200,
+      deviceToken: "saved-device-token",
+    };
+    const parsed = parsePairingUrl(`#a=100.98.70.34:47810&t=new-token&h=${hash1}`);
+
+    const merged = mergeReceiverTarget(previous, parsed);
+    assert.deepEqual(merged.certHashes, [hash1]);
+    assert.equal(merged.certHashesValidUntil, null);
+    assert.equal(merged.deviceToken, null);
   });
 
   it("treats expiration as strictly after the advertised Unix timestamp", () => {

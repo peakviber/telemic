@@ -58,6 +58,34 @@ export function normalizeCertHashes(value) {
   return hashes;
 }
 
+export function mergeReceiverTarget(prev, parsed) {
+  const certHashB64Url = parsed.certHashB64Url ?? null;
+  const prevHashes = normalizeCertHashes(prev?.certHashes);
+  const sameReceiver = Boolean(
+    prev &&
+      prev.addr === parsed.addr &&
+      certHashB64Url &&
+      prevHashes.includes(certHashB64Url),
+  );
+  const certHashes = sameReceiver
+    ? prevHashes
+    : normalizeCertHashes(certHashB64Url ? [certHashB64Url] : []);
+  if (sameReceiver && certHashB64Url && !certHashes.includes(certHashB64Url)) {
+    certHashes.push(certHashB64Url);
+  }
+
+  return {
+    addr: parsed.addr,
+    token: parsed.token,
+    certHashB64Url,
+    certHash: parsed.certHash ?? null,
+    certHashes,
+    certHashesValidUntil: sameReceiver ? (prev.certHashesValidUntil ?? null) : null,
+    name: parsed.name || (sameReceiver ? prev.name : null),
+    deviceToken: sameReceiver ? (prev.deviceToken ?? null) : null,
+  };
+}
+
 export function pairingExpired(validUntil, nowSec) {
   return Number.isFinite(validUntil) && Number.isFinite(nowSec) && nowSec > validUntil;
 }
