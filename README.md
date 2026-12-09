@@ -111,5 +111,6 @@ Use SonoBus + BlackHole if the receiving computer isn't a Mac, you need backgrou
 - Guide: [How to use your local microphone on a remote Mac](https://telemic.app/guides/remote-desktop-microphone-mac/)
 - Protocol: [Protocol v2 specification](docs/protocol-v2.md)
 - Roadmap: [1.0 and post-1.0 roadmap](docs/roadmap.md)
+- Releases: [How to ship a macOS release](docs/releasing.md)
 - Website: [telemic.app](https://telemic.app)
 - License: [MIT](LICENSE)

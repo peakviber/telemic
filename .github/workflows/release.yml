@@ -1,6 +1,6 @@
-# Publishing a GitHub release (tag vX.Y.Z) builds, signs, notarizes and attaches
-# Telemic-X.Y.Z.dmg, a copy named Telemic.dmg, and appcast.xml to it. Installed copies
-# then update through Sparkle.
+# Stable: publish a GitHub release tagged vX.Y.Z to build and attach the signed, notarized
+# DMG and legacy appcast. Alpha: macOS/core changes pushed to main build automatically.
+# Both channels publish to the shared Sparkle feed on the updates branch. See docs/releasing.md.
 #
 # Repository secrets:
 #   DEVELOPER_ID_P12            base64 of the "Developer ID Application" certificate + key (.p12)
@@ -17,11 +17,21 @@ name: Release
 on:
   release:
     types: [published]
+  push:
+    branches: [main]
+    paths:
+      - clients/macos/**
+      - core/**
+      - .github/workflows/release.yml
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to (re)build, e.g. v0.7.0
-        required: true
+        description: Published Stable tag to rebuild (e.g. v1.0.0)
+        type: string
+      alpha:
+        description: Build Alpha from main instead of rebuilding a Stable tag
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,25 +39,60 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max
+
+env:
+  GH_REPO: peakviber/telemic
 
 jobs:
   release:
+    if: (github.event_name == 'release' && github.event.release.tag_name != 'alpha') || (github.event_name == 'workflow_dispatch' && !inputs.alpha)
     runs-on: macos-26
     timeout-minutes: 150
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TOOL_DIR: ${{ github.workspace }}/_release_workflow/clients/macos
     defaults:
       run:
         working-directory: clients/macos
+        shell: bash
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: _release_workflow
+          sparse-checkout: |
+            /clients/macos/appcast.py
+            /clients/macos/version.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Version from tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION_INFO=$(python3 -B "$TOOL_DIR/version.py" stable "$TAG")
+          read -r VERSION BUILD <<< "$VERSION_INFO"
+          NOT_STABLE=$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')
+          [ "$NOT_STABLE" = false ] || { echo "$TAG must be a published stable release"; exit 1; }
+          RELEASE_LINK="https://github.com/$GH_REPO/releases/tag/$TAG"
+          RELEASE_ASSET_URL="https://github.com/$GH_REPO/releases/download/$TAG/Telemic-$VERSION.dmg"
+          {
+            echo "VERSION=$VERSION"
+            echo "BUILD=$BUILD"
+            echo "RELEASE_LINK=$RELEASE_LINK"
+            echo "RELEASE_ASSET_URL=$RELEASE_ASSET_URL"
+          } >> "$GITHUB_ENV"
 
       # The SDK an app links against decides its look: built with an older one, current macOS
       # draws it in compatibility mode (square corners, no glass). Use the newest Xcode on the
       # runner and refuse to ship from anything older than the macOS 26 SDK.
-      - name: Newest Xcode
+      - &xcode
+        name: Newest Xcode
         run: |
           XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
           sudo xcode-select -s "$XCODE"
@@ -55,30 +100,30 @@ jobs:
           echo "Using $XCODE, macOS SDK $SDK"
           [ "${SDK%%.*}" -ge 26 ] || { echo "macOS SDK $SDK is too old"; exit 1; }
 
-      - name: Rust and CMake
+      - &rust
+        name: Rust and CMake
         run: |
           command -v cmake >/dev/null || brew install cmake
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
-      - name: Version from tag
+      - &plist
+        name: Set app version
         run: |
-          V="${TAG#v}"
-          [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "Tag must look like v1.2.3, got $TAG"; exit 1; }
-          BUILD=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3] ))
-          plutil -replace CFBundleShortVersionString -string "$V" App/Info.plist
+          plutil -replace CFBundleShortVersionString -string "$VERSION" App/Info.plist
           plutil -replace CFBundleVersion -string "$BUILD" App/Info.plist
-          echo "VERSION=$V" >> "$GITHUB_ENV"
-          echo "Building $V ($BUILD)"
+          echo "Building $VERSION ($BUILD)"
 
       # make-dmg.sh lays out the installer window with dmgbuild (headless, no Finder scripting).
-      - name: DMG tools
+      - &dmg
+        name: DMG tools
         run: |
           python3 -m venv "$RUNNER_TEMP/dmgbuild"
           "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet --disable-pip-version-check -r dmg/requirements.txt
           echo "$RUNNER_TEMP/dmgbuild/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/dmgbuild/bin/dmgbuild" --help >/dev/null
 
-      - name: Signing keychain
+      - &signing
+        name: Signing keychain
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
@@ -97,7 +142,8 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security find-identity -v -p codesigning "$KC"
 
-      - name: Notary and Sparkle keys
+      - &keys
+        name: Notary and Sparkle keys
         env:
           NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -117,13 +163,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$TAG" --json body --jq .body \
-            | sed '/^---[[:space:]]*$/,$d' | grep -v 'Generated with \[Claude Code\]' > "$RUNNER_TEMP/notes.md" || true
+            | sed '/^---[[:space:]]*$/,$d; /Generated with \[Claude Code\]/d' > "$RUNNER_TEMP/notes.md"
           if [ -s "$RUNNER_TEMP/notes.md" ]; then
             gh api markdown -f text="$(cat "$RUNNER_TEMP/notes.md")" -f mode=gfm -f context="$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.html"
             echo "RELEASE_NOTES_FILE=$RUNNER_TEMP/notes.html" >> "$GITHUB_ENV"
           fi
 
-      - name: Build, notarize, sign the update feed
+      - &build
+        name: Build, notarize, sign the update feed
         env:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
@@ -141,6 +188,43 @@ jobs:
         run: |
           cp "dist/Telemic-$VERSION.dmg" dist/Telemic.dmg
           gh release upload "$TAG" "dist/Telemic-$VERSION.dmg" dist/Telemic.dmg dist/appcast.xml --clobber
+
+      - &read-feed
+        name: Check out the shared Sparkle feed
+        run: |
+          FEED_DIR="$RUNNER_TEMP/updates"
+          REMOTE=$(git ls-remote --heads origin refs/heads/updates)
+          if [ -n "$REMOTE" ]; then
+            git fetch --no-tags origin refs/heads/updates
+            git worktree add --detach "$FEED_DIR" FETCH_HEAD
+          else
+            git worktree add --detach "$FEED_DIR" HEAD
+            git -C "$FEED_DIR" switch --orphan updates
+          fi
+          echo "FEED_DIR=$FEED_DIR" >> "$GITHUB_ENV"
+
+      - &publish-feed
+        name: Publish the shared Sparkle feed
+        env:
+          CHANNEL: ${{ github.job == 'alpha' && 'alpha' || 'stable' }}
+        run: |
+          ITEM=dist/appcast-item.xml
+          # Tags made before the shared feed only produce the legacy single-item appcast.
+          if [ "$CHANNEL" = stable ] && [ ! -f "$ITEM" ]; then
+            ITEM=dist/appcast.xml
+          fi
+          mkdir -p "$FEED_DIR/macos"
+          python3 -B "$TOOL_DIR/appcast.py" --feed "$FEED_DIR/macos/appcast.xml" \
+            --item "$ITEM" --channel "$CHANNEL" > "$RUNNER_TEMP/appcast.xml"
+          mv "$RUNNER_TEMP/appcast.xml" "$FEED_DIR/macos/appcast.xml"
+          git -C "$FEED_DIR" add macos/appcast.xml
+          if git -C "$FEED_DIR" diff --cached --quiet; then
+            exit 0
+          fi
+          git -C "$FEED_DIR" -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Publish Sparkle feed for $VERSION"
+          git -C "$FEED_DIR" push origin HEAD:refs/heads/updates
 
       # Point the Homebrew cask (brew install --cask peakviber/tap/telemic) at the DMG just
       # uploaded, and give it the app's minimum macOS. Also runs on a rebuild, since re-notarizing
@@ -178,8 +262,89 @@ jobs:
           git push -q origin HEAD
           echo "Cask bumped to $VERSION ($SHA)"
 
-      - name: Clean up
+      - &cleanup
+        name: Clean up
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/sparkle.key" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/tap_deploy_key"
+
+  alpha:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.alpha))
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      TOOL_DIR: ${{ github.workspace }}/clients/macos
+    defaults:
+      run:
+        working-directory: clients/macos
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+
+      - *read-feed
+      - name: Select the next Alpha version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! LATEST=$(gh release view --json tagName --jq .tagName 2>&1); then
+            [ "$LATEST" = "release not found" ] || { echo "$LATEST" >&2; exit 1; }
+            LATEST=
+          fi
+          PLIST_VERSION=$(plutil -extract CFBundleShortVersionString raw App/Info.plist)
+          VERSION_INFO=$(python3 -B "$TOOL_DIR/version.py" alpha --plist-version "$PLIST_VERSION" \
+            --latest-stable "${LATEST#v}" --feed "$FEED_DIR/macos/appcast.xml")
+          read -r VERSION BUILD <<< "$VERSION_INFO"
+          RELEASE_LINK="https://github.com/$GH_REPO/commit/$GITHUB_SHA"
+          RELEASE_ASSET_URL="https://github.com/$GH_REPO/releases/download/alpha/Telemic-$VERSION.dmg"
+          {
+            echo "VERSION=$VERSION"
+            echo "BUILD=$BUILD"
+            echo "RELEASE_LINK=$RELEASE_LINK"
+            echo "RELEASE_ASSET_URL=$RELEASE_ASSET_URL"
+          } >> "$GITHUB_ENV"
+
+      - *xcode
+      - *rust
+      - *plist
+      - *dmg
+      - *signing
+      - *keys
+
+      - name: Alpha release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=$(printf '%s\n\n[View commit](%s)\n' "$(git log -1 --format=%s)" "$RELEASE_LINK")
+          gh api markdown -f text="$NOTES" -f mode=gfm -f context="$GH_REPO" > "$RUNNER_TEMP/notes.html"
+          echo "RELEASE_NOTES_FILE=$RUNNER_TEMP/notes.html" >> "$GITHUB_ENV"
+
+      - *build
+
+      - name: Upload Alpha DMG and retain the newest three
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if RELEASE=$(gh release view alpha --json isDraft,isPrerelease --jq '(.isDraft | not) and .isPrerelease' 2>&1); then
+            if [ "$RELEASE" != true ]; then
+              gh release edit alpha --draft=false --prerelease --latest=false
+            fi
+          elif [ "$RELEASE" = "release not found" ]; then
+            gh release create alpha --prerelease --latest=false --title "Telemic Alpha" \
+              --notes "Automatic builds of main." --target "$GITHUB_SHA"
+          else
+            echo "$RELEASE" >&2
+            exit 1
+          fi
+          git push -f origin "$GITHUB_SHA:refs/tags/alpha"
+          gh release upload alpha "dist/Telemic-$VERSION.dmg" --clobber
+          OLD_ASSETS=$(gh release view alpha --json assets --jq \
+            '[.assets[] | select(.name | test("^Telemic-[0-9]+\\.[0-9]+\\.[0-9]+-alpha\\.[0-9]+\\.dmg$"))] | sort_by(.createdAt) | reverse | .[3:][].name')
+          while IFS= read -r ASSET; do
+            if [ -n "$ASSET" ]; then gh release delete-asset alpha "$ASSET" --yes; fi
+          done <<< "$OLD_ASSETS"
+
+      - *publish-feed
+      - *cleanup

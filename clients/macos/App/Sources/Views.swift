@@ -162,6 +162,11 @@ struct MoreMenu: View {
                 Toggle(L("自动检查更新", "Check for Updates Automatically"),
                        isOn: Binding(get: { Updates.shared.automaticallyChecks },
                                      set: { Updates.shared.automaticallyChecks = $0 }))
+                Picker(L("更新通道", "Update Channel"),
+                       selection: Binding(get: { Updates.shared.channel }, set: { Updates.shared.channel = $0 })) {
+                    Text(L("正式版", "Stable")).tag(UpdateChannel.stable)
+                    Text(L("Alpha（自动构建）", "Alpha (automatic builds)")).tag(UpdateChannel.alpha)
+                }
             }
             Text("Telemic \(AppModel.version)")
             Divider()
