@@ -1,47 +1,66 @@
-// /llms.txt (https://llmstxt.org): the page's facts as Markdown for AI tools.
+// /llms.txt (https://llmstxt.org): the site's facts as Markdown for AI tools.
 import type { APIRoute } from "astro";
-import { url, repo, download, brew, summary, uses, steps, facts, comparison, faq, pages } from "../site";
+import { url, sendApp, repo, download, brew } from "../site";
+import { en } from "../i18n/en";
 
 export const GET: APIRoute = () => {
+  const sendLines = en.hero.sendPlatforms.map(
+    ({ device, method, note }) => `- **${device}:** ${method}${note ? ` (${note})` : ""}`,
+  );
   const text = [
     "# Telemic",
     "",
-    `> ${summary}`,
+    `> ${en.summary}`,
     "",
-    ...uses.map(({ title, text }) => `- **${title}:** ${text}`),
+    "## Supported Platforms",
     "",
-    "## Set up",
+    "### Send",
+    ...sendLines,
     "",
-    `Install Telemic on both computers: \`${brew}\`, or download it from ${new URL(download, url)}.`,
+    en.hero.sendFootnote,
     "",
-    ...steps.map(({ text }, i) => `${i + 1}. ${text}`),
+    "### Network",
+    ...en.hero.networkItems.map((item) => `- ${item}`),
     "",
-    "## Details",
+    "### Receive",
+    ...en.hero.receiveItems.map((item) => `- ${item}`),
     "",
-    ...facts.map(({ term, text }) => `- **${term}:** ${text}`),
+    `## ${en.applications.heading}`,
     "",
-    `## ${comparison.title}`,
+    ...en.applications.items.map(({ title, text }) => `- **${title}:** ${text}`),
     "",
-    comparison.intro,
+    `## ${en.howTo.heading}`,
     "",
-    "| | Telemic | SonoBus + BlackHole |",
+    `Install Telemic on the receiving Mac: \`${brew}\`, or download it from ${new URL(download, url)}.`,
+    "",
+    ...en.howTo.steps.map(({ title, text }, i) => `${i + 1}. **${title}:** ${text}`),
+    "",
+    `## ${en.compare.heading}`,
+    "",
+    en.compare.intro,
+    "",
+    `| | ${en.compare.telemicCol} | ${en.compare.otherCol} |`,
     "|---|---|---|",
-    ...comparison.rows.map(({ label, telemic, other }) => `| ${label} | ${telemic} | ${other} |`),
+    ...en.compare.rows.map(({ label, telemic, other }) => `| ${label} | ${telemic} | ${other} |`),
     "",
-    "## FAQ",
+    `## ${en.faq.heading}`,
     "",
-    ...faq.flatMap(({ q, a }) => [`### ${q}`, "", a, ""]),
+    ...en.faq.items.flatMap(({ q, a }) => [`### ${q}`, "", a, ""]),
     "## Guides",
     "",
-    ...pages.map(({ path, title, text }) => `- [${title}](${new URL(path, url)}): ${text}`),
+    ...en.guides.items.map(({ path, title, text }) => `- [${title}](${new URL(path, url)}): ${text}`),
     "",
     "## Links",
     "",
-    `- [Website](${url}/)`,
-    `- [Download](${new URL(download, url)})`,
+    `- [Website (English)](${url}/)`,
+    `- [Website (简体中文)](${url}/zh/)`,
+    `- [Browser Sender](${sendApp})`,
+    `- [Download for macOS](${new URL(download, url)})`,
     `- [Source code and releases](${repo})`,
     `- [License (MIT)](${repo}/blob/main/LICENSE)`,
     "",
   ].join("\n");
-  return new Response(text);
+  return new Response(text, {
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 };

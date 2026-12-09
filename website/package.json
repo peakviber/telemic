@@ -9,6 +9,7 @@
     "deploy": "astro build && cf deploy ./dist"
   },
   "devDependencies": {
+    "@lucide/astro": "^1.89.0",
     "astro": "^7.4.14",
     "cf": "^1.0.0-rc.7"
   },

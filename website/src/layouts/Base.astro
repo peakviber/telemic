@@ -1,7 +1,10 @@
 ---
 import { Font } from "astro:assets";
+import Globe from "@lucide/astro/icons/globe";
+import Check from "@lucide/astro/icons/check";
 import "../styles/global.css";
-import { repo, pages } from "../site";
+import { repo, sendApp, pages } from "../site";
+import { getCopy, LOCALES, type Locale } from "../i18n";
 
 interface Props {
   title: string;
@@ -10,31 +13,51 @@ interface Props {
   /** schema.org structured data, written into the page as JSON-LD. */
   schema?: object;
   ogType?: "website" | "article";
+  locale?: Locale;
+  /** Include hreflang alternate links pointing to all localized homepages. */
+  localizedHome?: boolean;
 }
 
-const { title, description, noindex = false, schema, ogType = "website" } = Astro.props;
-// Absolute once `site` is set in astro.config.mjs; crawlers need absolute URLs.
+const {
+  title,
+  description,
+  noindex = false,
+  schema,
+  ogType = "website",
+  locale = "en",
+  localizedHome = false,
+} = Astro.props;
+
+const copy = getCopy(locale);
+const homeHref = locale === "zh" ? "/zh/" : "/";
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogImage = new URL("/assets/og-image.png", Astro.site).href;
-// "<" escaped so the JSON can never close its <script> tag.
 const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={copy.htmlLang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    {
+      localizedHome &&
+        LOCALES.map((loc) => (
+          <link rel="alternate" hreflang={loc.hreflang} href={new URL(loc.homePath, Astro.site).href} />
+        ))
+    }
+    {localizedHome && <link rel="alternate" hreflang="x-default" href={new URL("/", Astro.site).href} />}
+
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f7f9fc" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0c0f14" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)" />
 
     <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="Telemic" />
-    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale" content={copy.ogLocale} />
     {!noindex && <meta property="og:url" content={canonical} />}
     <meta property="og:title" content={title} />
     {description && <meta property="og:description" content={description} />}
@@ -57,16 +80,47 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
   <body>
     <header class="nav">
       <div class="nav-inner wrap">
-        <a class="brand" href="/">
+        <a class="brand" href={homeHref}>
           <img src="/assets/favicon.svg" alt="" width="28" height="28" />
-          <span class="brand-text">Telemic<small>by peakviber</small></span>
+          <span class="brand-text">Telemic<small>{copy.nav.byline}</small></span>
         </a>
-        <nav class="nav-links">
-          <a href="/#setup">Set up</a>
-          <a href="/#faq">FAQ</a>
-          <a href="/how-it-works/">How it works</a>
-          <a href={repo}>GitHub</a>
-        </nav>
+        <div class="nav-right">
+          <nav class="nav-links" aria-label="Primary">
+            <a href={`${homeHref}#setup`}>{copy.nav.howTo}</a>
+            <a href={`${homeHref}#compare`}>{copy.nav.compare}</a>
+            <a href={`${homeHref}#faq`}>{copy.nav.faq}</a>
+            <a href="/how-it-works/">{copy.nav.howItWorks}</a>
+            <a href={repo} target="_blank" rel="noopener noreferrer">{copy.nav.github}</a>
+          </nav>
+          <div class="lang-picker">
+            <button
+              type="button"
+              class="lang-btn"
+              id="langMenuBtn"
+              aria-label={copy.nav.languageLabel}
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="langMenu"
+            >
+              <Globe size={16} aria-hidden="true" />
+            </button>
+            <div class="lang-menu" id="langMenu" role="menu" hidden>
+              {
+                LOCALES.map((loc) => (
+                  <a
+                    href={loc.homePath}
+                    role="menuitemradio"
+                    aria-checked={loc.code === locale ? "true" : "false"}
+                    class:list={["lang-item", { "is-active": loc.code === locale }]}
+                  >
+                    <span>{loc.label}</span>
+                    {loc.code === locale && <Check size={14} aria-hidden="true" />}
+                  </a>
+                ))
+              }
+            </div>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -76,12 +130,39 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
 
     <footer class="footer wrap">
       <span>© {new Date().getFullYear()} Telemic</span>
-      <nav>
+      <nav aria-label="Footer">
+        <a href={sendApp} target="_blank" rel="noopener noreferrer">{copy.footer.sendApp}</a>
         {pages.map(({ path, title }) => <a href={path}>{title}</a>)}
-        <a href={repo}>GitHub</a>
-        <a href={`${repo}/releases`}>Releases</a>
-        <a href={`${repo}/blob/main/LICENSE`}>License</a>
+        <a href={repo} target="_blank" rel="noopener noreferrer">{copy.nav.github}</a>
+        <a href={`${repo}/releases`} target="_blank" rel="noopener noreferrer">{copy.footer.releases}</a>
+        <a href={`${repo}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">{copy.footer.license}</a>
       </nav>
     </footer>
+
+    <script>
+      const langBtn = document.getElementById("langMenuBtn");
+      const langMenu = document.getElementById("langMenu");
+      if (langBtn && langMenu) {
+        const setOpen = (open: boolean) => {
+          langBtn.setAttribute("aria-expanded", String(open));
+          langMenu.hidden = !open;
+        };
+        langBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          setOpen(langMenu.hidden);
+        });
+        document.addEventListener("click", (e) => {
+          if (!langMenu.hidden && !langMenu.contains(e.target as Node) && e.target !== langBtn) {
+            setOpen(false);
+          }
+        });
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && !langMenu.hidden) {
+            setOpen(false);
+            langBtn.focus();
+          }
+        });
+      }
+    </script>
   </body>
 </html>

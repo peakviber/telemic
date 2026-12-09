@@ -1,0 +1,354 @@
+---
+import Monitor from "@lucide/astro/icons/monitor";
+import Cpu from "@lucide/astro/icons/cpu";
+import Globe from "@lucide/astro/icons/globe";
+import Mic from "@lucide/astro/icons/mic";
+import Network from "@lucide/astro/icons/network";
+import Headphones from "@lucide/astro/icons/headphones";
+import ArrowRight from "@lucide/astro/icons/arrow-right";
+import ExternalLink from "@lucide/astro/icons/external-link";
+import Download from "@lucide/astro/icons/download";
+import Copy from "@lucide/astro/icons/copy";
+import Check from "@lucide/astro/icons/check";
+import Base from "../layouts/Base.astro";
+import { url, sendApp, repo, download, brew, platforms } from "../site";
+import { getCopy, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const copy = getCopy(locale);
+const pageUrl = locale === "zh" ? `${url}/zh/` : `${url}/`;
+const appId = `${url}/#app`;
+
+const schema = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${url}/#website`,
+      name: "Telemic",
+      url: `${url}/`,
+      inLanguage: copy.htmlLang,
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": appId,
+      name: "Telemic",
+      description: copy.summary,
+      url: pageUrl,
+      inLanguage: copy.htmlLang,
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: platforms,
+      downloadUrl: new URL(download, url).href,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      isAccessibleForFree: true,
+      license: `${repo}/blob/main/LICENSE`,
+      sameAs: [repo, sendApp],
+      publisher: { "@type": "Organization", name: "peakviber", url: "https://github.com/peakviber" },
+    },
+    {
+      "@type": "HowTo",
+      "@id": `${pageUrl}#howto`,
+      name: copy.howTo.heading,
+      description: copy.howTo.sub,
+      inLanguage: copy.htmlLang,
+      step: copy.howTo.steps.map(({ title, text }, idx) => ({
+        "@type": "HowToStep",
+        position: idx + 1,
+        name: title,
+        text,
+      })),
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${pageUrl}#faq`,
+      about: { "@id": appId },
+      inLanguage: copy.htmlLang,
+      mainEntity: copy.faq.items.map(({ q, a }) => ({
+        "@type": "Question",
+        name: q,
+        acceptedAnswer: { "@type": "Answer", text: a },
+      })),
+    },
+  ],
+};
+---
+
+<Base
+  title={copy.title}
+  description={copy.description}
+  {schema}
+  {locale}
+  localizedHome={true}
+>
+  <!-- 1. Hero: Send -> Network -> Receive + real macOS screenshot -->
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <img class="hero-icon" src="/assets/favicon.svg" alt="Telemic" width="64" height="64" fetchpriority="high" />
+      <h1>
+        {copy.hero.headlineTop}<br />
+        <span class="headline-accent">{copy.hero.headlineAccent}</span>
+      </h1>
+      <p class="lead">{copy.hero.lead}</p>
+      <div class="cta">
+        <a class="button" href={download}>
+          <Download size={16} aria-hidden="true" />
+          <span>{copy.hero.downloadCta}</span>
+        </a>
+        <a class="button secondary" href={sendApp} target="_blank" rel="noopener noreferrer">
+          <span>{copy.hero.browserCta}</span>
+          <ExternalLink size={15} aria-hidden="true" />
+        </a>
+      </div>
+      <div class="command hero-command">
+        <pre><code>{brew}</code></pre>
+        <button
+          type="button"
+          class="copy"
+          data-copy={brew}
+          data-label-copy={copy.hero.copyBrew}
+          data-label-copied={copy.hero.copiedBrew}
+        >
+          <Copy size={14} class="copy-ic" aria-hidden="true" />
+          <Check size={14} class="copied-ic" aria-hidden="true" />
+          <span class="copy-txt">{copy.hero.copyBrew}</span>
+        </button>
+      </div>
+      <p class="fine">{copy.hero.finePrint}</p>
+    </div>
+
+    <!-- Real macOS screenshot -->
+    <figure class="hero-shot">
+      <div class="shot-frame">
+        <picture>
+          <source srcset="/assets/macos-receive-dark.png" media="(prefers-color-scheme: dark)" />
+          <img
+            src="/assets/macos-receive-light.png"
+            alt={copy.hero.screenshotAlt}
+            loading="eager"
+            decoding="async"
+          />
+        </picture>
+      </div>
+      <figcaption>{copy.hero.screenshotCaption}</figcaption>
+    </figure>
+
+    <!-- Send -> Network -> Receive architecture flow -->
+    <div class="flow-grid" role="region" aria-label={copy.hero.flowAriaLabel}>
+      <div class="flow-card">
+        <div class="flow-head">
+          <span class="flow-badge"><Mic size={16} aria-hidden="true" /></span>
+          <h2>{copy.hero.sendTitle}</h2>
+        </div>
+        <ul class="platform-list">
+          {
+            copy.hero.sendPlatforms.map(({ device, method, note }) => (
+              <li>
+                <strong>{device}</strong>
+                <span>
+                  {method}
+                  {note && <em class="platform-note"> ({note})</em>}
+                </span>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="flow-footnote">{copy.hero.sendFootnote}</p>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true">
+        <ArrowRight size={20} />
+      </div>
+
+      <div class="flow-card flow-card-mid">
+        <div class="flow-head">
+          <span class="flow-badge"><Network size={16} aria-hidden="true" /></span>
+          <h2>{copy.hero.networkTitle}</h2>
+        </div>
+        <ul class="bullet-list">
+          {copy.hero.networkItems.map((item) => <li>{item}</li>)}
+        </ul>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true">
+        <ArrowRight size={20} />
+      </div>
+
+      <div class="flow-card flow-card-receive">
+        <div class="flow-head">
+          <span class="flow-badge"><Headphones size={16} aria-hidden="true" /></span>
+          <h2>{copy.hero.receiveTitle}</h2>
+        </div>
+        <ul class="bullet-list">
+          {copy.hero.receiveItems.map((item) => <li>{item}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Applications -->
+  <section class="section wrap" aria-labelledby="uses">
+    <h2 id="uses">{copy.applications.heading}</h2>
+    <div class="cards">
+      {
+        copy.applications.items.map(({ icon, title, text, linkHref, linkLabel }) => (
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">
+              {icon === "screen" && <Monitor size={20} />}
+              {icon === "macmini" && <Cpu size={20} />}
+              {icon === "globe" && <Globe size={20} />}
+            </span>
+            <h3>{title}</h3>
+            <p>{text}</p>
+            {linkHref && linkLabel && (
+              <p class="card-link">
+                <a href={linkHref}>{linkLabel} →</a>
+              </p>
+            )}
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- 3. How to -->
+  <section class="section wrap" aria-labelledby="setup">
+    <h2 id="setup">{copy.howTo.heading}</h2>
+    <p class="sub">{copy.howTo.sub}</p>
+    <ol class="steps">
+      {
+        copy.howTo.steps.map(({ title, text }) => (
+          <li>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <!-- 4. Compare with SonoBus + BlackHole -->
+  <section class="section wrap" aria-labelledby="compare">
+    <h2 id="compare">{copy.compare.heading}</h2>
+    <p class="sub">{copy.compare.intro}</p>
+    <div class="table-scroll" role="region" aria-labelledby="compare" tabindex="0">
+      <table class="compare">
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col">{copy.compare.telemicCol}</th>
+            <th scope="col">{copy.compare.otherCol}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            copy.compare.rows.map(({ label, telemic, other }) => (
+              <tr>
+                <th scope="row">{label}</th>
+                <td>{telemic}</td>
+                <td>{other}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="more">
+      <a href="/compare/sonobus-blackhole/">{copy.compare.fullComparisonLabel} →</a>
+    </p>
+  </section>
+
+  <!-- 5. Concise user-focused FAQ -->
+  <section class="section wrap" aria-labelledby="faq">
+    <h2 id="faq">{copy.faq.heading}</h2>
+    <div class="faq">
+      {
+        copy.faq.items.map(({ q, a }) => (
+          <details>
+            <summary>
+              <h3>{q}</h3>
+            </summary>
+            <p>{a}</p>
+          </details>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- Deep-dive guides -->
+  <section class="section wrap" aria-labelledby="learn">
+    <h2 id="learn">{copy.guides.heading}</h2>
+    <div class="cards">
+      {
+        copy.guides.items.map(({ path, title, text }) => (
+          <article class="card">
+            <h3>
+              <a href={path}>{title}</a>
+            </h3>
+            <p>{text}</p>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- Closing CTA -->
+  <section class="wrap">
+    <div class="closing">
+      <h2>{copy.closing.heading}</h2>
+      <p>{copy.closing.text}</p>
+      <div class="cta">
+        <a class="button" href={download}>
+          <Download size={16} aria-hidden="true" />
+          <span>{copy.closing.downloadCta}</span>
+        </a>
+        <a class="button secondary" href={sendApp} target="_blank" rel="noopener noreferrer">
+          <span>{copy.closing.browserCta}</span>
+          <ExternalLink size={15} aria-hidden="true" />
+        </a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  async function copyText(value: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = value;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".copy")) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    button.addEventListener("click", async () => {
+      const ok = await copyText(button.dataset.copy ?? "");
+      if (!ok) return;
+      const txt = button.querySelector(".copy-txt");
+      button.classList.add("is-copied");
+      if (txt) txt.textContent = button.dataset.labelCopied ?? "Copied";
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        button.classList.remove("is-copied");
+        if (txt) txt.textContent = button.dataset.labelCopy ?? "Copy";
+      }, 1500);
+    });
+  }
+</script>
