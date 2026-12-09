@@ -16,6 +16,8 @@ import {
   encodeControlMessage,
   encodePing,
   encodePong,
+  normalizeCertHashes,
+  pairingExpired,
   parsePairingUrl,
   truncateUtf8,
 } from "../public/protocol.js";
@@ -144,6 +146,10 @@ describe("Protocol v2 pairing URLs (vectors + edge cases)", () => {
       assert.equal(parsed.addr, vec.addr);
       assert.equal(parsed.token, vec.token);
       assert.equal(parsed.certHashB64Url, vec.cert_hash_b64url);
+      assert.deepEqual(
+        parsed.certHashes,
+        vec.cert_hash_b64url ? [vec.cert_hash_b64url] : [],
+      );
       assert.equal(parsed.name, vec.name);
 
       if (vec.cert_hash_b64url) {
@@ -184,6 +190,29 @@ describe("Protocol v2 pairing URLs (vectors + edge cases)", () => {
       buildSessionUrl("[fd7a::1]:47810", { deviceToken: null, pairingToken: "pairTok" }),
       "https://[fd7a::1]:47810/v2/t/pairTok",
     );
+  });
+});
+
+describe("certificate hash and pairing expiry helpers", () => {
+  const hash1 = encodeBase64Url(new Uint8Array(32).fill(1));
+  const hash2 = encodeBase64Url(new Uint8Array(32).fill(2));
+
+  it("normalizes valid certificate hash lists and removes duplicates", () => {
+    assert.deepEqual(normalizeCertHashes([hash1, hash2, hash1]), [hash1, hash2]);
+    assert.deepEqual(normalizeCertHashes([]), []);
+    assert.deepEqual(normalizeCertHashes(null), []);
+  });
+
+  it("rejects the whole list if any certificate hash is invalid", () => {
+    assert.deepEqual(normalizeCertHashes([hash1, "not-a-hash"]), []);
+    assert.deepEqual(normalizeCertHashes([hash1, encodeBase64Url(new Uint8Array(31))]), []);
+  });
+
+  it("treats expiration as strictly after the advertised Unix timestamp", () => {
+    assert.equal(pairingExpired(100, 100), false);
+    assert.equal(pairingExpired(100, 100.1), true);
+    assert.equal(pairingExpired(null, 101), false);
+    assert.equal(pairingExpired(100, Number.NaN), false);
   });
 });
 

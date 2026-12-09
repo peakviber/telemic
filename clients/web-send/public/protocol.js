@@ -47,6 +47,21 @@ export function encodeBase64Url(bytes) {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+export function normalizeCertHashes(value) {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const hashes = [];
+  for (const hash of value) {
+    const decoded = decodeBase64Url(hash);
+    if (!decoded || decoded.length !== 32) return [];
+    if (!hashes.includes(hash)) hashes.push(hash);
+  }
+  return hashes;
+}
+
+export function pairingExpired(validUntil, nowSec) {
+  return Number.isFinite(validUntil) && Number.isFinite(nowSec) && nowSec > validUntil;
+}
+
 export function isValidAddr(addr) {
   if (typeof addr !== "string") return false;
   const m = ADDR_RE.exec(addr);
@@ -118,6 +133,7 @@ export function parsePairingUrl(input) {
     token,
     certHashB64Url,
     certHash,
+    certHashes: normalizeCertHashes(certHashB64Url ? [certHashB64Url] : []),
     name,
   };
 }

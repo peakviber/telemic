@@ -77,3 +77,23 @@ pub fn build_pairing_url(
     }
     .to_url(base)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn self_signed_certificate_validity_window() {
+        let identity = Identity::self_signed(["localhost"]).unwrap();
+        let cert_der = identity.certificate_chain().as_slice()[0].der();
+        let (_, cert) = x509_parser::parse_x509_certificate(cert_der).unwrap();
+        let not_before = cert.validity().not_before.to_datetime();
+        let not_after = cert.validity().not_after.to_datetime();
+
+        println!("Identity::self_signed validity: notBefore={not_before}, notAfter={not_after}");
+        assert_eq!(
+            not_after.unix_timestamp() - not_before.unix_timestamp(),
+            14 * 24 * 60 * 60
+        );
+    }
+}

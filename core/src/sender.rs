@@ -26,6 +26,9 @@ pub struct SenderConfig {
     pub path: String,
     /// Optional 32-byte SHA-256 cert fingerprint for self-signed receivers.
     pub cert_hash: Option<[u8; 32]>,
+    /// Additional SHA-256 certificate fingerprints learned from receiver status.
+    #[serde(default)]
+    pub cert_hashes: Vec<[u8; 32]>,
     pub device_id: String,
     pub device_name: String,
     pub client: String,
@@ -40,6 +43,8 @@ pub struct SenderStatus {
     pub link_state: Option<LinkState>,
     pub receiver_name: Option<String>,
     pub receiver_version: Option<String>,
+    pub cert_hashes: Vec<String>,
+    pub cert_hashes_valid_until: Option<i64>,
     pub device_token: Option<String>,
     pub rtt_ms: Option<f64>,
     pub sent_packets: u64,
@@ -57,16 +62,28 @@ impl Sender {
         if config.frame_ms != 10 && config.frame_ms != 20 {
             bail!("frame_ms must be 10 or 20");
         }
+        let mut cert_hashes = Vec::new();
+        for hash in config.cert_hashes {
+            if !cert_hashes.contains(&hash) {
+                cert_hashes.push(hash);
+            }
+        }
+        if let Some(hash) = config.cert_hash {
+            if !cert_hashes.contains(&hash) {
+                cert_hashes.push(hash);
+            }
+        }
         let builder = ClientConfig::builder().with_bind_default();
-        let client_cfg = match config.cert_hash {
-            Some(h) => builder
-                .with_server_certificate_hashes([Sha256Digest::new(h)])
+        let client_cfg = if !cert_hashes.is_empty() {
+            builder
+                .with_server_certificate_hashes(cert_hashes.into_iter().map(Sha256Digest::new))
                 .keep_alive_interval(Some(Duration::from_secs(3)))
-                .build(),
-            None => builder
+                .build()
+        } else {
+            builder
                 .with_native_certs()
                 .keep_alive_interval(Some(Duration::from_secs(3)))
-                .build(),
+                .build()
         };
         let endpoint = Endpoint::client(client_cfg)?;
         let url = format!("https://{}{}", config.addr, config.path);
@@ -102,7 +119,14 @@ impl Sender {
                     {
                         let mut st = status.lock().unwrap();
                         match msg {
-                            ServerMsg::Status { state, receiver_name, receiver_version, device_token } => {
+                            ServerMsg::Status {
+                                state,
+                                receiver_name,
+                                receiver_version,
+                                cert_hashes,
+                                cert_hashes_valid_until,
+                                device_token,
+                            } => {
                                 st.link_state = Some(state);
                                 st.receiver_name = Some(receiver_name);
                                 if !receiver_version.is_empty() {
@@ -110,6 +134,12 @@ impl Sender {
                                 }
                                 if device_token.is_some() {
                                     st.device_token = device_token;
+                                }
+                                if !cert_hashes.is_empty() {
+                                    st.cert_hashes = cert_hashes;
+                                }
+                                if cert_hashes_valid_until.is_some() {
+                                    st.cert_hashes_valid_until = cert_hashes_valid_until;
                                 }
                                 if state == LinkState::Denied {
                                     should_close = true;

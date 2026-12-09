@@ -11,7 +11,7 @@ use telemic_core::sender::{Sender, SenderConfig};
 fn usage() -> ! {
     eprintln!(
         "usage:\n  \
-         telemic-cli recv [--port PORT] [--name NAME] [--wav OUT.wav] [--no-driver] [--page URL]\n  \
+         telemic-cli recv [--port PORT] [--name NAME] [--state-dir DIR] [--wav OUT.wav] [--no-driver] [--page URL]\n  \
          telemic-cli send <PAIRING_URL> [--tone HZ] [--seconds N] [--frame-ms 10|20]"
     );
     std::process::exit(2);
@@ -32,6 +32,7 @@ async fn run_recv(mut args: impl Iterator<Item = String>) -> Result<()> {
         port: None,
         receiver_name: "Telemic CLI".into(),
         receiver_version: None,
+        state_dir: None,
         page_url: DEFAULT_PAGE_URL.into(),
         approved_tokens: Default::default(),
     };
@@ -42,6 +43,7 @@ async fn run_recv(mut args: impl Iterator<Item = String>) -> Result<()> {
         match arg.as_str() {
             "--port" => cfg.port = Some(args.next().context("--port needs a value")?.parse()?),
             "--name" => cfg.receiver_name = args.next().context("--name needs a value")?,
+            "--state-dir" => cfg.state_dir = Some(args.next().context("--state-dir needs a path")?),
             "--wav" => wav_path = Some(args.next().context("--wav needs a path")?),
             "--no-driver" => use_driver = false,
             "--page" => cfg.page_url = args.next().context("--page needs a URL")?,
@@ -129,6 +131,7 @@ async fn run_send(mut args: impl Iterator<Item = String>) -> Result<()> {
         addr: target.addr,
         path: format!("/v2/t/{}", target.token),
         cert_hash: target.cert_hash,
+        cert_hashes: Vec::new(),
         device_id: format!("telemic-cli-{}", telemic_core::cert::random_token_b64url()),
         device_name: "Telemic CLI".into(),
         client: "cli".into(),

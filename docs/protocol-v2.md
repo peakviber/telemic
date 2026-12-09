@@ -13,8 +13,10 @@ Protocol v2 is **not** wire-compatible with v0.x.
 
 ### Certificates & Pinning
 
-- A receiver generates a self-signed ECDSA P-256 certificate valid for **at most 14 days** (the WebTransport `serverCertificateHashes` maximum) and rotates it before expiry.
-- Senders that pin the certificate pass its 32-byte SHA-256 digest in WebTransport `serverCertificateHashes` (browsers) or TLS cert verifier (native).
+- A receiver persists its receiver identity and pairing token when configured with a state directory. It keeps `current` and `next` self-signed ECDSA P-256 certificates, each valid for 14 days (the WebTransport `serverCertificateHashes` maximum).
+- The receiver promotes `next` to `current` once it has been advertised for 6 days. Each certificate remains served until it is 12 days old; if rotation is missed until `next` reaches that age (for example, the receiver is offline for more than 12 days), the receiver generates a fresh pair and senders may need to scan again.
+- Receivers advertise both certificate hashes in `cert_hashes`. Senders SHOULD save every hash from the latest status and pin all of them in WebTransport `serverCertificateHashes` (browsers) or the TLS certificate verifier (native).
+- `cert_hashes_valid_until` is the Unix time in seconds after which none of the currently advertised hashes will be served. Senders offline for roughly 6–12 days may need to re-scan if they have no currently served pin.
 - Senders connecting to a receiver with a publicly trusted certificate (e.g. Tailscale HTTPS `*.ts.net`) omit `serverCertificateHashes`.
 
 ## 2. Pairing URL & Session Paths
@@ -123,7 +125,7 @@ Sent before a graceful disconnect.
 Sent immediately after `hello` and whenever the sender's state changes.
 
 ```json
-{"type":"status","state":"active","receiver_name":"Mac Studio","receiver_version":"1.0.0","device_token":"..."}
+{"type":"status","state":"active","receiver_name":"Mac Studio","receiver_version":"1.0.0","cert_hashes":["<current-sha256>","<next-sha256>"],"cert_hashes_valid_until":1735689600,"device_token":"..."}
 ```
 
 - `state`:
@@ -132,6 +134,8 @@ Sent immediately after `hello` and whenever the sender's state changes.
   - `"standby"`: approved, but another sender is currently active (receiver is not routing this sender's audio).
   - `"denied"`: rejected by the receiver user; receiver closes the session shortly after.
 - `receiver_version`: version string reported by the host receiver application.
+- `cert_hashes` (optional): base64url SHA-256 hashes for the current and next server certificates. Senders SHOULD persist the full list and pin every hash.
+- `cert_hashes_valid_until` (optional): Unix timestamp in seconds after which none of the hashes in `cert_hashes` will be served. Older receivers may omit it.
 - `device_token` (optional): 16-byte base64url token issued when a sender is approved, so it can reconnect via `/v2/d/<device_token>` without scanning a new QR code.
 
 #### `stats`
