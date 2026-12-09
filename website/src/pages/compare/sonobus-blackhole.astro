@@ -1,6 +1,8 @@
 ---
 import Article from "../../layouts/Article.astro";
-import { comparison, os } from "../../site";
+import { os } from "../../site";
+import { en } from "../../i18n/en";
+const comparison = en.compare;
 ---
 
 <Article
@@ -11,8 +13,8 @@ import { comparison, os } from "../../site";
 >
   <h2 id="short">The short answer</h2>
   <ul>
-    <li><strong>Choose Telemic</strong> if both computers are Macs and you want a microphone for calls, meetings or dictation on the remote one, with little setup.</li>
-    <li><strong>Choose SonoBus + BlackHole</strong> if the sending computer is not a Mac, or you need stereo or music-quality audio, or several people playing together.</li>
+    <li><strong>Choose Telemic</strong> if the receiving computer is a Mac and you want a microphone for calls, meetings or dictation — sent from another Mac or any modern browser (Windows, Android, iPhone*) — with little setup.</li>
+    <li><strong>Choose SonoBus + BlackHole</strong> if you need stereo or studio music-quality audio, or several people playing together.</li>
   </ul>
 
   <h2 id="sonobus">How SonoBus + BlackHole works</h2>
