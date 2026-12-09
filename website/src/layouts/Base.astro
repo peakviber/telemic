@@ -209,6 +209,10 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
         }
       });
 
+      matchMedia("(min-width: 681px)").addEventListener("change", (e) => {
+        if (e.matches) setMobileOpen(false);
+      });
+
       document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") return;
         if (langMenu && !langMenu.hidden) {
