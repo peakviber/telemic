@@ -405,6 +405,8 @@ final class AppModel {
     func setPanelVisible(_ on: Bool) {
         guard on != panelVisible else { return }
         panelVisible = on
+        // The panel stays mounted while hidden, so MicRow's onAppear does not run again.
+        if on, role == .send { refreshInputs() }
         receiverEngine?.setMetersWanted(on)
         senderEngine?.setMetersWanted(on)
     }

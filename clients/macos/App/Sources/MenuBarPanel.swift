@@ -155,6 +155,16 @@ final class MenuBarPanel: NSPanel {
                                                      handler: { [weak self] _ in self?.dismiss() }) {
             monitors.append(m)
         }
+        // Clicks in our own other windows (e.g. Sparkle's updater), which the global monitor misses.
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown],
+                                                    handler: { [weak self] event in
+            if let self, NSApp.modalWindow == nil, let w = event.window, w !== self, w !== self.anchor?.window {
+                self.dismiss()
+            }
+            return event
+        }) {
+            monitors.append(m)
+        }
         // Esc, even while a text field has focus.
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
             guard let self, event.window === self, event.keyCode == 53 else { return event }
