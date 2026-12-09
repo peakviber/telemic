@@ -31,6 +31,7 @@ async fn run_recv(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut cfg = ReceiverConfig {
         port: None,
         receiver_name: "Telemic CLI".into(),
+        receiver_version: None,
         page_url: DEFAULT_PAGE_URL.into(),
         approved_tokens: Default::default(),
     };

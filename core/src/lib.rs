@@ -23,6 +23,7 @@ mod e2e_tests {
             ReceiverConfig {
                 port: Some(0),
                 receiver_name: "Test Mac".into(),
+                receiver_version: Some("9.9.9-alpha.1".into()),
                 ..Default::default()
             },
             Arc::new(move |pcm| {
@@ -73,6 +74,7 @@ mod e2e_tests {
         assert!(st.connected);
         assert_eq!(st.link_state, Some(LinkState::Active));
         assert_eq!(st.receiver_name.as_deref(), Some("Test Mac"));
+        assert_eq!(st.receiver_version.as_deref(), Some("9.9.9-alpha.1"));
         assert!(st.device_token.is_some(), "expected issued device_token");
         assert!(st.sent_packets >= 25);
 
@@ -104,5 +106,14 @@ mod e2e_tests {
         sender2.disconnect();
         receiver.stop();
         assert!(total > 0);
+    }
+
+    #[test]
+    fn receiver_config_without_version_uses_default() {
+        let config: ReceiverConfig = serde_json::from_str(
+            r#"{"port":0,"receiver_name":"Legacy","page_url":"https://send.telemic.app/"}"#,
+        )
+        .expect("deserialize legacy receiver config");
+        assert_eq!(config.receiver_version, None);
     }
 }
