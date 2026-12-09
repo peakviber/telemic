@@ -606,6 +606,11 @@ export function startApp(): void {
       applyParsedReceiver(parsed, false);
     }
   });
+  window.addEventListener("beforeunload", (event) => {
+    // Streaming means the user clicked Start, so the browser's interaction
+    // requirement for showing the confirmation is always met.
+    if (activeSession) event.preventDefault();
+  });
   window.addEventListener("pagehide", () => {
     scanner.stop();
     if (activeSession) void activeSession.stop();
