@@ -55,13 +55,13 @@ const icons: Record<string, string> = {
       <a class="button" href={download}>{downloadLabel}</a>
       <a class="button secondary" href={repo}>View source</a>
     </div>
-    <p class="fine">Free &amp; open source · Receiver: {os} · Send from Mac or any browser</p>
+    <p class="fine">Free &amp; open source · {os}</p>
 
-    <div class="flow" role="img" aria-label="A Mac or any browser sends its microphone to a remote Mac, where it appears as a microphone called Telemic.">
+    <div class="flow" role="img" aria-label="A laptop sends its microphone to a remote Mac, where it appears as a microphone called Telemic.">
       <div class="device">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>
         <strong>Send</strong>
-        <span>Mac app or any browser</span>
+        <span>The computer with the mic</span>
       </div>
       <div class="link" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <div class="device">
@@ -87,7 +87,7 @@ const icons: Record<string, string> = {
 
   <section class="section wrap" aria-labelledby="setup">
     <h2 id="setup">Set up in three steps</h2>
-    <p class="sub">Install Telemic on the receiving Mac (and optionally on a sending Mac) with <a href={download}>the download</a> or Homebrew, or send straight from a browser:</p>
+    <p class="sub">Install Telemic on both computers with <a href={download}>the download</a> or Homebrew:</p>
     <div class="command">
       <pre><code>{brew}</code></pre>
       <button type="button" class="copy" data-copy={brew}>Copy</button>
@@ -159,7 +159,7 @@ const icons: Record<string, string> = {
   <section class="wrap">
     <div class="closing">
       <h2>Try Telemic</h2>
-      <p>Free and open source. Install it on the receiving Mac, then send from another Mac or any browser.</p>
+      <p>Free and open source. Install it on both computers.</p>
       <div class="cta">
         <a class="button" href={download}>{downloadLabel}</a>
         <a class="button secondary" href={repo}>View source</a>

@@ -18,7 +18,7 @@ Layout:
 - `src/pages/index.astro` — the landing page and its structured data
 - `src/pages/404.astro` — not-found page
 - `src/layouts/Article.astro` — layout for the long-form pages below (TechArticle JSON-LD)
-- `src/pages/how-it-works.astro` — technical reference; every claim must match `docs/protocol-v2.md`, `core/`, and `clients/` source
+- `src/pages/how-it-works.astro` — technical reference; every claim must match `clients/macos/` source
 - `src/pages/guides/`, `src/pages/compare/` — guide and comparison pages; list new ones in `pages` in `src/site.ts`
 - `geo-benchmark.md` — the fixed questions for checking how AI assistants answer about Telemic
 - `src/pages/sitemap.xml.ts`, `src/pages/llms.txt.ts` — generated at build time
