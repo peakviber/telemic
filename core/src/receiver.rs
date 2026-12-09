@@ -2,7 +2,8 @@
 //! Opus decode, single-layer adaptive playout, and pluggable PCM sink.
 
 use crate::audio::{peak, OpusDecoder};
-use crate::cert::{build_pairing_url, generate_self_signed, random_token_b64url};
+use crate::cert::{build_pairing_url, local_ips, random_token_b64url};
+use crate::identity_store::IdentityStore;
 use crate::jitter::{JitterBuffer, JitterOutput};
 use crate::playout::Playout;
 use crate::protocol::{
@@ -13,6 +14,7 @@ use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -24,7 +26,7 @@ pub const DEFAULT_PAGE_URL: &str = "https://send.telemic.app/";
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_PENDING_PEERS: usize = 8;
 const PENDING_SESSION_TIMEOUT: Duration = Duration::from_secs(60);
-const CERT_RENEWAL_INTERVAL: Duration = Duration::from_secs(12 * 24 * 60 * 60);
+const IDENTITY_POLICY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 /// Receives 48 kHz mono float32 PCM frames (10 ms = 480 samples per tick).
 pub type PcmSinkFn = Arc<dyn Fn(&[f32]) + Send + Sync>;
@@ -37,6 +39,9 @@ pub struct ReceiverConfig {
     /// Version reported to senders; defaults to the core version.
     #[serde(default)]
     pub receiver_version: Option<String>,
+    /// Optional directory for the persisted receiver identity and pairing token.
+    #[serde(default)]
+    pub state_dir: Option<String>,
     pub page_url: String,
     /// Previously persisted approved device tokens (`device_token -> device_id`).
     #[serde(default)]
@@ -49,6 +54,7 @@ impl Default for ReceiverConfig {
             port: None,
             receiver_name: "Telemic".into(),
             receiver_version: None,
+            state_dir: None,
             page_url: DEFAULT_PAGE_URL.into(),
             approved_tokens: HashMap::new(),
         }
@@ -71,6 +77,8 @@ pub struct PeerSnapshot {
 pub struct ReceiverSnapshot {
     pub port: u16,
     pub cert_hash: String,
+    pub cert_hashes: [String; 2],
+    pub cert_hashes_valid_until: i64,
     pub pairing_token: String,
     pub pairing_urls: Vec<String>,
     pub active_peer_id: Option<String>,
@@ -193,6 +201,9 @@ struct Inner {
     port: u16,
     cert_hash: [u8; 32],
     cert_hash_b64url: String,
+    cert_hashes: [String; 2],
+    cert_hashes_valid_until: i64,
+    identity_store: IdentityStore,
     ips: Vec<std::net::IpAddr>,
     pairing_token: String,
     pairing_urls: Vec<String>,
@@ -209,6 +220,8 @@ impl Inner {
         ReceiverSnapshot {
             port: self.port,
             cert_hash: self.cert_hash_b64url.clone(),
+            cert_hashes: self.cert_hashes.clone(),
+            cert_hashes_valid_until: self.cert_hashes_valid_until,
             pairing_token: self.pairing_token.clone(),
             pairing_urls: self.pairing_urls.clone(),
             active_peer_id: self.active_peer_id.clone(),
@@ -217,12 +230,20 @@ impl Inner {
         }
     }
 
-    fn send_status(receiver_name: &str, receiver_version: &str, peer: &PeerState) {
+    fn send_status(
+        receiver_name: &str,
+        receiver_version: &str,
+        cert_hashes: &[String; 2],
+        cert_hashes_valid_until: i64,
+        peer: &PeerState,
+    ) {
         if let Some(tx) = &peer.control_tx {
             let _ = tx.send(ServerMsg::Status {
                 state: peer.state,
                 receiver_name: receiver_name.to_string(),
                 receiver_version: receiver_version.to_string(),
+                cert_hashes: cert_hashes.to_vec(),
+                cert_hashes_valid_until: Some(cert_hashes_valid_until),
                 device_token: peer.device_token.clone(),
             });
         }
@@ -232,6 +253,8 @@ impl Inner {
         self.active_peer_id = target_id.clone();
         let receiver_name = self.receiver_name.clone();
         let receiver_version = self.receiver_version.clone();
+        let cert_hashes = self.cert_hashes.clone();
+        let cert_hashes_valid_until = self.cert_hashes_valid_until;
         let ids: Vec<String> = self.peers.keys().cloned().collect();
         for id in ids {
             if let Some(p) = self.peers.get_mut(&id) {
@@ -246,7 +269,13 @@ impl Inner {
                         if next == LinkState::Active {
                             p.playout.reset();
                         }
-                        Self::send_status(&receiver_name, &receiver_version, p);
+                        Self::send_status(
+                            &receiver_name,
+                            &receiver_version,
+                            &cert_hashes,
+                            cert_hashes_valid_until,
+                            p,
+                        );
                     }
                 }
             }
@@ -263,20 +292,58 @@ pub struct Receiver {
 
 impl Receiver {
     pub async fn start(config: ReceiverConfig, sink: PcmSinkFn) -> Result<Self> {
-        let gen = generate_self_signed()?;
-        let pairing_token = random_token_b64url();
+        let identity_store = IdentityStore::load_or_create(
+            config
+                .state_dir
+                .as_deref()
+                .filter(|dir| !dir.is_empty())
+                .map(Path::new),
+        )?;
+        Self::start_with_identity_store(config, sink, identity_store).await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn start_at(
+        config: ReceiverConfig,
+        sink: PcmSinkFn,
+        now: i64,
+    ) -> Result<Self> {
+        let identity_store = IdentityStore::load_at(
+            config
+                .state_dir
+                .as_deref()
+                .filter(|dir| !dir.is_empty())
+                .map(Path::new),
+            now,
+        )?;
+        Self::start_with_identity_store(config, sink, identity_store).await
+    }
+
+    async fn start_with_identity_store(
+        config: ReceiverConfig,
+        sink: PcmSinkFn,
+        identity_store: IdentityStore,
+    ) -> Result<Self> {
+        let cert_hash = identity_store.current.cert_hash;
+        let cert_hashes = identity_store.cert_hashes();
+        let cert_hashes_valid_until = identity_store.cert_hashes_valid_until();
+        let pairing_token = identity_store.pairing_token.clone();
+        let ips = local_ips();
         let receiver_version = config
             .receiver_version
             .filter(|version| !version.is_empty())
             .unwrap_or_else(|| CORE_VERSION.to_string());
 
-        let (endpoint, port) = bind_endpoint(config.port, gen.identity)?;
+        let (endpoint, port) = bind_endpoint(
+            config.port,
+            identity_store.current.identity.clone_identity(),
+        )?;
         let pairing_urls = build_all_pairing_urls(
             &config.page_url,
-            &gen.ips,
+            &ips,
             port,
             &pairing_token,
-            gen.cert_hash,
+            cert_hash,
             &config.receiver_name,
         );
 
@@ -285,9 +352,12 @@ impl Receiver {
             receiver_version,
             page_url: config.page_url,
             port,
-            cert_hash: gen.cert_hash,
-            cert_hash_b64url: gen.cert_hash_b64url,
-            ips: gen.ips,
+            cert_hash,
+            cert_hash_b64url: cert_hashes[0].clone(),
+            cert_hashes,
+            cert_hashes_valid_until,
+            identity_store,
+            ips,
             pairing_token,
             pairing_urls,
             approved_tokens: config.approved_tokens,
@@ -339,15 +409,15 @@ impl Receiver {
             })
         };
 
-        // Accept WebTransport sessions and periodically renew the 14-day self-signed cert.
+        // Accept WebTransport sessions and periodically apply the identity rotation policy.
         {
             let inner = inner.clone();
             tokio::spawn(async move {
-                let mut renew = tokio::time::interval_at(
-                    tokio::time::Instant::now() + CERT_RENEWAL_INTERVAL,
-                    CERT_RENEWAL_INTERVAL,
+                let mut policy_check = tokio::time::interval_at(
+                    tokio::time::Instant::now() + IDENTITY_POLICY_INTERVAL,
+                    IDENTITY_POLICY_INTERVAL,
                 );
-                renew.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                policy_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 let mut ip_refresh = tokio::time::interval_at(
                     tokio::time::Instant::now() + Duration::from_secs(5),
                     Duration::from_secs(5),
@@ -377,26 +447,55 @@ impl Receiver {
                                 );
                             }
                         }
-                        _ = renew.tick() => {
-                            if let Ok(new_gen) = generate_self_signed() {
-                                let new_cfg = ServerConfig::builder()
-                                    .with_bind_default(port)
-                                    .with_identity(new_gen.identity)
-                                    .keep_alive_interval(Some(Duration::from_secs(3)))
-                                    .build();
-                                if endpoint.reload_config(new_cfg, false).is_ok() {
-                                    let mut g = inner.lock().unwrap();
-                                    g.cert_hash = new_gen.cert_hash;
-                                    g.cert_hash_b64url = new_gen.cert_hash_b64url;
-                                    g.ips = new_gen.ips;
-                                    g.pairing_urls = build_all_pairing_urls(
-                                        &g.page_url,
-                                        &g.ips,
-                                        port,
-                                        &g.pairing_token,
-                                        g.cert_hash,
-                                        &g.receiver_name,
-                                    );
+                        _ = policy_check.tick() => {
+                            let mut g = inner.lock().unwrap();
+                            let previous = g.identity_store.duplicate();
+                            match g.identity_store.apply_policy_now() {
+                                Ok(true) => {
+                                    let new_cfg = ServerConfig::builder()
+                                        .with_bind_default(port)
+                                        .with_identity(g.identity_store.current.identity.clone_identity())
+                                        .keep_alive_interval(Some(Duration::from_secs(3)))
+                                        .build();
+                                    if endpoint.reload_config(new_cfg, false).is_ok() {
+                                        g.cert_hash = g.identity_store.current.cert_hash;
+                                        g.cert_hashes = g.identity_store.cert_hashes();
+                                        g.cert_hash_b64url = g.cert_hashes[0].clone();
+                                        g.cert_hashes_valid_until =
+                                            g.identity_store.cert_hashes_valid_until();
+                                        g.ips = local_ips();
+                                        g.pairing_urls = build_all_pairing_urls(
+                                            &g.page_url,
+                                            &g.ips,
+                                            port,
+                                            &g.pairing_token,
+                                            g.cert_hash,
+                                            &g.receiver_name,
+                                        );
+                                        if let Err(error) = g.identity_store.save() {
+                                            eprintln!("failed to persist rotated receiver identity: {error:#}");
+                                        }
+                                        let receiver_name = g.receiver_name.clone();
+                                        let receiver_version = g.receiver_version.clone();
+                                        let cert_hashes = g.cert_hashes.clone();
+                                        let cert_hashes_valid_until = g.cert_hashes_valid_until;
+                                        for peer in g.peers.values() {
+                                            Inner::send_status(
+                                                &receiver_name,
+                                                &receiver_version,
+                                                &cert_hashes,
+                                                cert_hashes_valid_until,
+                                                peer,
+                                            );
+                                        }
+                                    } else {
+                                        g.identity_store = previous;
+                                    }
+                                }
+                                Ok(false) => {}
+                                Err(error) => {
+                                    g.identity_store = previous;
+                                    eprintln!("failed to rotate receiver identity: {error:#}");
                                 }
                             }
                         }
@@ -438,6 +537,8 @@ impl Receiver {
         let mut g = self.inner.lock().unwrap();
         let rname = g.receiver_name.clone();
         let receiver_version = g.receiver_version.clone();
+        let cert_hashes = g.cert_hashes.clone();
+        let cert_hashes_valid_until = g.cert_hashes_valid_until;
         if approve {
             if !g.peers.contains_key(peer_id) {
                 return;
@@ -448,14 +549,26 @@ impl Receiver {
             if let Some(p) = g.peers.get_mut(peer_id) {
                 p.device_token = Some(token);
                 p.state = if should_activate { LinkState::Active } else { LinkState::Standby };
-                Inner::send_status(&rname, &receiver_version, p);
+                Inner::send_status(
+                    &rname,
+                    &receiver_version,
+                    &cert_hashes,
+                    cert_hashes_valid_until,
+                    p,
+                );
             }
             if should_activate {
                 g.active_peer_id = Some(peer_id.to_string());
             }
         } else if let Some(p) = g.peers.get_mut(peer_id) {
             p.state = LinkState::Denied;
-            Inner::send_status(&rname, &receiver_version, p);
+            Inner::send_status(
+                &rname,
+                &receiver_version,
+                &cert_hashes,
+                cert_hashes_valid_until,
+                p,
+            );
             if let Some(c) = p.conn.clone() {
                 self.rt.spawn(async move {
                     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -488,14 +601,36 @@ impl Receiver {
 
     pub fn forget(&self, peer_id: &str) {
         let mut g = self.inner.lock().unwrap();
+        let pairing_token = random_token_b64url();
+        g.pairing_token = pairing_token.clone();
+        g.identity_store.pairing_token = pairing_token;
+        if let Err(error) = g.identity_store.save() {
+            eprintln!("failed to persist receiver identity after forgetting peer: {error:#}");
+        }
+        g.pairing_urls = build_all_pairing_urls(
+            &g.page_url,
+            &g.ips,
+            g.port,
+            &g.pairing_token,
+            g.cert_hash,
+            &g.receiver_name,
+        );
         let rname = g.receiver_name.clone();
         let receiver_version = g.receiver_version.clone();
+        let cert_hashes = g.cert_hashes.clone();
+        let cert_hashes_valid_until = g.cert_hashes_valid_until;
         g.approved_tokens.retain(|_, v| v != peer_id);
         let was_active = g.active_peer_id.as_deref() == Some(peer_id);
         if let Some(p) = g.peers.get_mut(peer_id) {
             p.device_token = None;
             p.state = LinkState::Denied;
-            Inner::send_status(&rname, &receiver_version, p);
+            Inner::send_status(
+                &rname,
+                &receiver_version,
+                &cert_hashes,
+                cert_hashes_valid_until,
+                p,
+            );
             if let Some(c) = p.conn.clone() {
                 self.rt.spawn(async move {
                     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -775,7 +910,13 @@ async fn handle_session(
                                 g.active_peer_id = Some(new_id.clone());
                             }
                             if let Some(p) = g.peers.get(&new_id) {
-                                Inner::send_status(&g.receiver_name, &g.receiver_version, p);
+                                Inner::send_status(
+                                    &g.receiver_name,
+                                    &g.receiver_version,
+                                    &g.cert_hashes,
+                                    g.cert_hashes_valid_until,
+                                    p,
+                                );
                             }
                         }
                     }

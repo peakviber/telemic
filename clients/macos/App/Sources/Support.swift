@@ -110,6 +110,8 @@ struct PairingTarget: Equatable, Hashable, Codable {
     var token: String?
     var deviceToken: String?
     var certHash: [UInt8]?
+    var certHashes: [[UInt8]]?
+    var certHashesValidUntil: Int64?
     var name: String?
 
     var host: String {
@@ -159,14 +161,29 @@ struct PairingTarget: Equatable, Hashable, Codable {
             }
             guard let a = addr, !a.isEmpty else { return nil }
             let normalized = normalizeAddress(a) ?? a
-            return PairingTarget(addr: normalized, token: token?.isEmpty == true ? nil : token,
-                                 deviceToken: nil, certHash: certHash, name: name?.isEmpty == true ? nil : name)
+            return PairingTarget(
+                addr: normalized,
+                token: token?.isEmpty == true ? nil : token,
+                deviceToken: nil,
+                certHash: certHash,
+                certHashes: certHash.map { [$0] },
+                certHashesValidUntil: nil,
+                name: name?.isEmpty == true ? nil : name
+            )
         }
 
         // Plain address: reject URLs with schemes that don't have a pairing fragment.
         if s.contains("://") { return nil }
         guard let normalized = normalizeAddress(s) else { return nil }
-        return PairingTarget(addr: normalized, token: nil, deviceToken: nil, certHash: nil, name: nil)
+        return PairingTarget(
+            addr: normalized,
+            token: nil,
+            deviceToken: nil,
+            certHash: nil,
+            certHashes: nil,
+            certHashesValidUntil: nil,
+            name: nil
+        )
     }
 
     static func normalizeAddress(_ raw: String) -> String? {

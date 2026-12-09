@@ -62,6 +62,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
         let port: UInt16?
         let receiver_name: String
         let receiver_version: String
+        let state_dir: String
         let page_url: String
         let approved_tokens: [String: String]
     }
@@ -103,6 +104,7 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     // MARK: State
 
     private let preferredPort: UInt16?
+    private let stateDirectory: String
     private let autoApprove: Bool
     private let feedsDriver: Bool
     private let defaults: UserDefaults
@@ -139,6 +141,14 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
         self.preferredPort = port
         self.autoApprove = autoApprove
         self.feedsDriver = !autoApprove
+        let supportRoot = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first ?? FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support", isDirectory: true)
+        stateDirectory = supportRoot
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.peakviber.telemic", isDirectory: true)
+            .path
         if autoApprove {
             UserDefaults.standard.removePersistentDomain(forName: "com.peakviber.telemic.selftest")
             defaults = UserDefaults(suiteName: "com.peakviber.telemic.selftest")!
@@ -178,10 +188,15 @@ final class ReceiverEngine: @unchecked Sendable {   // state lives on `q`
     func start() {
         q.async { [self] in
             guard handle == nil else { return }
+            try? FileManager.default.createDirectory(
+                atPath: stateDirectory,
+                withIntermediateDirectories: true
+            )
             let cfg = CoreConfig(
                 port: preferredPort,
                 receiver_name: Identity.name,
                 receiver_version: AppVersion.current,
+                state_dir: stateDirectory,
                 page_url: "https://send.telemic.app/",
                 approved_tokens: approvedTokens
             )

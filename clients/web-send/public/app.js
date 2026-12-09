@@ -11,6 +11,9 @@ import {
   encodeAudioDatagram,
   encodeControlMessage,
   encodePing,
+  mergeReceiverTarget,
+  normalizeCertHashes,
+  pairingExpired,
   parsePairingUrl,
   truncateUtf8,
 } from "./protocol.js";
@@ -83,6 +86,9 @@ const I18N = {
     footerNote: "Audio streams directly to your computer.",
     lnaHint:
       "If Chrome shows a Local Network Access prompt, click Allow so this page can reach your computer.",
+    rescanHint:
+      "If the receiver Mac was reinstalled or offline for a long time, scan its pairing code again.",
+    pairingExpired: "Pairing expired. Scan the pairing code on the receiver Mac again.",
     badgeIdle: "Ready",
     badgeConnecting: "Connecting",
     badgePending: "Pending approval",
@@ -163,6 +169,9 @@ const I18N = {
     footerNote: "音频直连你的电脑，不经过任何中转服务器。",
     lnaHint:
       "如果 Chrome 弹出「本地网络访问」提示，请点击允许以连接到你的电脑。",
+    rescanHint:
+      "如果接收端 Mac 重装过系统或长时间离线，请重新扫描它的配对码。",
+    pairingExpired: "配对已过期，请重新扫描接收端 Mac 上的配对码。",
     badgeIdle: "就绪",
     badgeConnecting: "连接中",
     badgePending: "等待批准",
@@ -281,16 +290,25 @@ function loadSavedReceiver() {
     if (!obj || typeof obj.addr !== "string" || (!obj.token && !obj.deviceToken)) {
       return null;
     }
-    let certHash = null;
-    if (obj.certHashB64Url) {
-      certHash = decodeBase64Url(obj.certHashB64Url);
-      if (!certHash || certHash.length !== 32) return null;
+    let certHashes = normalizeCertHashes(obj.certHashes);
+    let certHashB64Url = obj.certHashB64Url || certHashes[0] || null;
+    if (!certHashes.length && certHashB64Url) {
+      certHashes = normalizeCertHashes([certHashB64Url]);
+      if (!certHashes.length) return null;
+    } else if (certHashB64Url && !normalizeCertHashes([certHashB64Url]).length) {
+      certHashB64Url = certHashes[0] || null;
     }
+    const certHash = certHashes.length ? decodeBase64Url(certHashes[0]) : null;
     return {
       addr: obj.addr,
       token: obj.token || "",
-      certHashB64Url: obj.certHashB64Url || null,
+      certHashB64Url,
       certHash,
+      certHashes,
+      certHashesValidUntil:
+        Number.isSafeInteger(obj.certHashesValidUntil) && obj.certHashesValidUntil >= 0
+          ? obj.certHashesValidUntil
+          : null,
       name: obj.name || null,
       deviceToken: obj.deviceToken || null,
     };
@@ -310,6 +328,11 @@ function saveReceiver(r) {
       addr: r.addr,
       token: r.token || "",
       certHashB64Url: r.certHashB64Url || null,
+      certHashes: normalizeCertHashes(r.certHashes),
+      certHashesValidUntil:
+        Number.isSafeInteger(r.certHashesValidUntil) && r.certHashesValidUntil >= 0
+          ? r.certHashesValidUntil
+          : null,
       name: r.name || null,
       deviceToken: r.deviceToken || null,
     }),
@@ -336,13 +359,15 @@ function saveSettings(s) {
 // Application state
 let lang = detectLanguage();
 const deviceId = getOrCreateDeviceId();
-let target = null; // { addr, token, certHashB64Url, certHash, name, deviceToken }
+let target = null; // { addr, token, certHashB64Url, certHashes, certHashesValidUntil, name, deviceToken }
 let showPairCard = false;
 let currentState = "idle";
 let statusState = { key: null, args: [], level: "" };
 let scannerStatusKey = "scannerPoint";
 let scannerErrorState = null; // { key, args }
 let pairErrorVisible = false;
+let pairErrorKey = "pairInvalid";
+let reconnectRescanHintVisible = false;
 let encoderInfo = null; // { frameMs, hasOpusCfg }
 let activeSession = null;
 
@@ -354,6 +379,13 @@ function t(key, ...args) {
   const dict = I18N[lang] || I18N.en;
   const val = dict[key];
   return typeof val === "function" ? val(...args) : val;
+}
+
+function updateReconnectHintText() {
+  const base = t("lnaHint");
+  $("lnaHint").textContent = reconnectRescanHintVisible
+    ? `${base} ${t("rescanHint")}`
+    : base;
 }
 
 function missingFeatures() {
@@ -453,8 +485,9 @@ function renderAllText() {
     $("status").textContent = t(statusState.key, ...statusState.args);
   }
   if (pairErrorVisible) {
-    $("pairError").textContent = t("pairInvalid");
+    $("pairError").textContent = t(pairErrorKey);
   }
+  updateReconnectHintText();
   $("scannerStatus").textContent = t(scannerStatusKey);
   if (scannerErrorState) {
     $("scannerError").textContent = t(scannerErrorState.key, ...scannerErrorState.args);
@@ -474,23 +507,13 @@ function resetStats() {
 
 function applyParsedReceiver(parsed, { updateHash = true } = {}) {
   stopQrScanner();
-  const prev = target;
-  const samePairing =
-    prev &&
-    prev.addr === parsed.addr &&
-    prev.certHashB64Url === parsed.certHashB64Url &&
-    prev.token === parsed.token;
-  target = {
-    addr: parsed.addr,
-    token: parsed.token,
-    certHashB64Url: parsed.certHashB64Url,
-    certHash: parsed.certHash,
-    name: parsed.name || (samePairing ? prev.name : null),
-    deviceToken: samePairing ? prev.deviceToken : null,
-  };
+  target = mergeReceiverTarget(target, parsed);
   saveReceiver(target);
   showPairCard = false;
   pairErrorVisible = false;
+  pairErrorKey = "pairInvalid";
+  reconnectRescanHintVisible = false;
+  updateReconnectHintText();
   $("pairError").classList.add("hidden");
   $("link").value = "";
   if (updateHash) {
@@ -507,6 +530,8 @@ function clearReceiver() {
   target = null;
   saveReceiver(null);
   showPairCard = true;
+  pairErrorVisible = false;
+  pairErrorKey = "pairInvalid";
   if (location.hash) {
     history.replaceState(null, "", location.pathname + location.search);
   }
@@ -700,6 +725,7 @@ function createSenderSession() {
   let wantRunning = true;
   let stopped = false;
   let reconnectAttempt = 0;
+  let reconnectFailures = 0;
   let reconnectTimer = null;
   let reconnectCountdownTimer = null;
 
@@ -779,6 +805,9 @@ function createSenderSession() {
     stopped = true;
     wantRunning = false;
     clearReconnectTimers();
+    reconnectFailures = 0;
+    reconnectRescanHintVisible = false;
+    updateReconnectHintText();
 
     const conn = activeTransport;
     await closeTransport(conn, { sendBye });
@@ -929,8 +958,12 @@ function createSenderSession() {
 
   async function openWebTransport() {
     const opts = { congestionControl: "low-latency" };
-    if (target.certHash) {
-      opts.serverCertificateHashes = [{ algorithm: "sha-256", value: target.certHash }];
+    const certHashes = normalizeCertHashes(target.certHashes);
+    if (certHashes.length) {
+      opts.serverCertificateHashes = certHashes.map((hash) => ({
+        algorithm: "sha-256",
+        value: decodeBase64Url(hash),
+      }));
     }
 
     const triedDeviceToken = target.deviceToken || null;
@@ -968,13 +1001,43 @@ function createSenderSession() {
 
   function handleControlMessage(msg) {
     if (msg.type === "status") {
+      let targetChanged = false;
+      let certHashesChanged = false;
+      const certHashes = normalizeCertHashes(msg.cert_hashes);
+      if (
+        certHashes.length &&
+        JSON.stringify(certHashes) !== JSON.stringify(target.certHashes || [])
+      ) {
+        target.certHashes = certHashes;
+        target.certHashB64Url = certHashes[0];
+        target.certHash = decodeBase64Url(certHashes[0]);
+        targetChanged = true;
+        certHashesChanged = true;
+      }
+      if (
+        Number.isSafeInteger(msg.cert_hashes_valid_until) &&
+        msg.cert_hashes_valid_until >= 0 &&
+        target.certHashesValidUntil !== msg.cert_hashes_valid_until
+      ) {
+        target.certHashesValidUntil = msg.cert_hashes_valid_until;
+        targetChanged = true;
+      }
       if (typeof msg.receiver_name === "string" && msg.receiver_name) {
-        target.name = msg.receiver_name;
-        saveReceiver(target);
-        renderReceiver();
+        if (target.name !== msg.receiver_name) {
+          target.name = msg.receiver_name;
+          targetChanged = true;
+        }
       }
       if (typeof msg.device_token === "string" && msg.device_token) {
-        target.deviceToken = msg.device_token;
+        if (target.deviceToken !== msg.device_token) {
+          target.deviceToken = msg.device_token;
+          targetChanged = true;
+        }
+      }
+      if (certHashesChanged && location.hash) {
+        history.replaceState(null, "", buildPairingFragment(target));
+      }
+      if (targetChanged) {
         saveReceiver(target);
         renderReceiver();
       }
@@ -1023,9 +1086,16 @@ function createSenderSession() {
     }
   }
 
-  function scheduleReconnect() {
+  function scheduleReconnect({ failedAttempt = false } = {}) {
     if (!wantRunning || stopped) return;
     clearReconnectTimers();
+    if (failedAttempt) {
+      reconnectFailures++;
+      if (reconnectFailures >= 3) {
+        reconnectRescanHintVisible = true;
+        updateReconnectHintText();
+      }
+    }
     const delayMs = Math.min(15000, 1000 * 2 ** reconnectAttempt);
     reconnectAttempt++;
     let remainingSec = Math.ceil(delayMs / 1000);
@@ -1049,6 +1119,19 @@ function createSenderSession() {
     }, delayMs);
   }
 
+  async function expirePairing() {
+    await stopAll({ sendBye: false, keepStatus: true });
+    saveReceiver(target);
+    showPairCard = true;
+    pairErrorVisible = true;
+    pairErrorKey = "pairingExpired";
+    $("pairError").textContent = t(pairErrorKey);
+    $("pairError").classList.remove("hidden");
+    setStatus(null);
+    setStateBadge("idle");
+    renderReceiver();
+  }
+
   async function connectTransport() {
     if (!wantRunning || stopped) return;
     setStateBadge("connecting");
@@ -1059,13 +1142,17 @@ function createSenderSession() {
       wt = await openWebTransport();
     } catch (e) {
       if (!wantRunning || stopped) return;
+      if (pairingExpired(target.certHashesValidUntil, Date.now() / 1000)) {
+        await expirePairing();
+        return;
+      }
       if (e?.name === "WebTransportError") {
         $("lnaHint").classList.remove("hidden");
         setStatus("statusUnreachable", [], "err");
       } else {
         setStatus("statusError", [e?.message || String(e)], "err");
       }
-      scheduleReconnect();
+      scheduleReconnect({ failedAttempt: true });
       return;
     }
 
@@ -1075,6 +1162,9 @@ function createSenderSession() {
     }
 
     reconnectAttempt = 0;
+    reconnectFailures = 0;
+    reconnectRescanHintVisible = false;
+    updateReconnectHintText();
 
     // Safari 26.4+ implements datagrams.createWritable(); Chrome/Firefox use datagrams.writable.
     const dg = wt.datagrams;
@@ -1099,8 +1189,12 @@ function createSenderSession() {
       try { dgWriter.releaseLock(); } catch {}
       try { wt.close(); } catch {}
       if (!wantRunning || stopped) return;
+      if (pairingExpired(target.certHashesValidUntil, Date.now() / 1000)) {
+        await expirePairing();
+        return;
+      }
       setStatus("statusError", [e?.message || String(e)], "err");
-      scheduleReconnect();
+      scheduleReconnect({ failedAttempt: true });
       return;
     }
 
@@ -1225,6 +1319,7 @@ $("switchBtn").onclick = () => {
   showPairCard = true;
   setScannerError(null);
   pairErrorVisible = false;
+  pairErrorKey = "pairInvalid";
   $("pairError").classList.add("hidden");
   renderReceiver();
 };
@@ -1233,6 +1328,7 @@ $("cancelPairBtn").onclick = () => {
   stopQrScanner();
   showPairCard = false;
   pairErrorVisible = false;
+  pairErrorKey = "pairInvalid";
   $("pairError").classList.add("hidden");
   setScannerError(null);
   renderReceiver();
@@ -1250,7 +1346,8 @@ $("pairForm").onsubmit = (e) => {
     applyParsedReceiver(parsed, { updateHash: true });
   } else {
     pairErrorVisible = true;
-    $("pairError").textContent = t("pairInvalid");
+    pairErrorKey = "pairInvalid";
+    $("pairError").textContent = t(pairErrorKey);
     $("pairError").classList.remove("hidden");
   }
 };
@@ -1258,6 +1355,7 @@ $("pairForm").onsubmit = (e) => {
 $("link").oninput = () => {
   if (pairErrorVisible) {
     pairErrorVisible = false;
+    pairErrorKey = "pairInvalid";
     $("pairError").classList.add("hidden");
   }
 };

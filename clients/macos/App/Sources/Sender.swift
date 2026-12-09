@@ -20,10 +20,20 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
         var name: String
         var deviceToken: String?
         var certHash: [UInt8]?
+        var certHashes: [[UInt8]]?
+        var certHashesValidUntil: Int64?
         var id: String { addr }
 
         var target: PairingTarget {
-            PairingTarget(addr: addr, token: nil, deviceToken: deviceToken, certHash: certHash, name: name)
+            PairingTarget(
+                addr: addr,
+                token: nil,
+                deviceToken: deviceToken,
+                certHash: certHash,
+                certHashes: certHashes,
+                certHashesValidUntil: certHashesValidUntil,
+                name: name
+            )
         }
     }
 
@@ -57,6 +67,7 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
         let addr: String
         let path: String
         let cert_hash: [UInt8]?
+        let cert_hashes: [[UInt8]]
         let device_id: String
         let device_name: String
         let client: String
@@ -69,6 +80,8 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
         let link_state: String?
         let receiver_name: String?
         let receiver_version: String?
+        let cert_hashes: [String]?
+        let cert_hashes_valid_until: Int64?
         let device_token: String?
         let rtt_ms: Double?
         let sent_packets: UInt64
@@ -256,7 +269,21 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
         var resolved = raw
         if var t = resolved, let existing = saved.first(where: { $0.addr == t.addr }) {
             if t.deviceToken == nil, t.token == nil { t.deviceToken = existing.deviceToken }
-            if t.certHash == nil { t.certHash = existing.certHash }
+            if t.certHash == nil {
+                t.certHash = existing.certHash
+                t.certHashes = existing.certHashes ?? existing.certHash.map { [$0] }
+                t.certHashesValidUntil = existing.certHashesValidUntil
+            } else if let certHash = t.certHash {
+                var existingHashes = existing.certHashes ?? []
+                if existingHashes.contains(certHash) || existing.certHash == certHash {
+                    if !existingHashes.contains(certHash) { existingHashes.append(certHash) }
+                    t.certHashes = existingHashes
+                    t.certHashesValidUntil = existing.certHashesValidUntil
+                } else {
+                    t.certHashes = [certHash]
+                    t.certHashesValidUntil = nil
+                }
+            }
             if t.name == nil { t.name = existing.name }
             resolved = t
         }
@@ -308,6 +335,7 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
             addr: t.addr,
             path: path,
             cert_hash: t.certHash,
+            cert_hashes: (t.certHashes ?? []).filter { $0.count == 32 },
             device_id: Identity.deviceID,
             device_name: Identity.name,
             client: "macos",
@@ -340,7 +368,16 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
                     Log.info("connected to \(t.addr) (\(path.prefix(6))…)")
                 } else {
                     self.failedAttempts += 1
-                    if self.failedAttempts >= 2, t.certHash == nil {
+                    if let validUntil = t.certHashesValidUntil,
+                       Date().timeIntervalSince1970 > Double(validUntil) {
+                        self.warning = L(
+                            "配对已过期，请重新粘贴接收端的配对链接。",
+                            "Pairing expired. Paste the receiver's pairing link again."
+                        )
+                        self.target = nil
+                        self.saveTarget()
+                        self.link = .noTarget
+                    } else if self.failedAttempts >= 2, t.certHash == nil {
                         self.warning = L("连接失败。如果接收端使用自签名证书，请粘贴它的配对链接。",
                                          "Connection failed. Paste the receiver's pairing link to connect.")
                     }
@@ -386,6 +423,24 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
 
         var updatedTarget = t
         var targetChanged = false
+        if let hashes = st.cert_hashes, !hashes.isEmpty {
+            let decoded = hashes.compactMap { value -> [UInt8]? in
+                guard let data = PairingTarget.decodeBase64URL(value), data.count == 32 else {
+                    return nil
+                }
+                return Array(data)
+            }
+            if decoded.count == hashes.count, updatedTarget.certHashes != decoded {
+                updatedTarget.certHashes = decoded
+                updatedTarget.certHash = decoded.first
+                targetChanged = true
+            }
+        }
+        if let validUntil = st.cert_hashes_valid_until,
+           updatedTarget.certHashesValidUntil != validUntil {
+            updatedTarget.certHashesValidUntil = validUntil
+            targetChanged = true
+        }
         if let dt = st.device_token, !dt.isEmpty, updatedTarget.deviceToken != dt {
             updatedTarget.deviceToken = dt
             targetChanged = true
@@ -400,7 +455,14 @@ final class SenderEngine: @unchecked Sendable {   // state lives on `q`
         }
 
         if let name = receiverName, st.link_state == "active" || st.link_state == "standby" {
-            let entry = Saved(addr: t.addr, name: name, deviceToken: updatedTarget.deviceToken, certHash: updatedTarget.certHash)
+            let entry = Saved(
+                addr: t.addr,
+                name: name,
+                deviceToken: updatedTarget.deviceToken,
+                certHash: updatedTarget.certHash,
+                certHashes: updatedTarget.certHashes,
+                certHashesValidUntil: updatedTarget.certHashesValidUntil
+            )
             if saved.first != entry {
                 saved.removeAll { $0.addr == t.addr }
                 saved.insert(entry, at: 0)

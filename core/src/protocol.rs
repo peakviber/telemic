@@ -214,6 +214,10 @@ pub enum ServerMsg {
         state: LinkState,
         receiver_name: String,
         receiver_version: String,
+        #[serde(default)]
+        cert_hashes: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cert_hashes_valid_until: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         device_token: Option<String>,
     },
