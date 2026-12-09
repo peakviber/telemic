@@ -2,6 +2,8 @@
 import { Font } from "astro:assets";
 import Globe from "@lucide/astro/icons/globe";
 import Check from "@lucide/astro/icons/check";
+import Menu from "@lucide/astro/icons/menu";
+import X from "@lucide/astro/icons/x";
 import "../styles/global.css";
 import { repo, sendApp, pages } from "../site";
 import { getCopy, LOCALES, type Locale } from "../i18n";
@@ -120,8 +122,26 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
               }
             </div>
           </div>
+          <button
+            type="button"
+            class="mobile-menu-btn"
+            id="mobileMenuBtn"
+            aria-label={copy.nav.menuLabel}
+            aria-expanded="false"
+            aria-controls="mobileMenu"
+          >
+            <Menu size={18} class="menu-ic-open" aria-hidden="true" />
+            <X size={18} class="menu-ic-close" aria-hidden="true" />
+          </button>
         </div>
       </div>
+      <nav class="mobile-menu wrap" id="mobileMenu" aria-label="Mobile" hidden>
+        <a href={`${homeHref}#setup`}>{copy.nav.howTo}</a>
+        <a href={`${homeHref}#compare`}>{copy.nav.compare}</a>
+        <a href={`${homeHref}#faq`}>{copy.nav.faq}</a>
+        <a href="/how-it-works/">{copy.nav.howItWorks}</a>
+        <a href={repo} target="_blank" rel="noopener noreferrer">{copy.nav.github}</a>
+      </nav>
     </header>
 
     <main>
@@ -142,27 +162,64 @@ const jsonLd = schema && JSON.stringify(schema).replaceAll("<", "\\u003c");
     <script>
       const langBtn = document.getElementById("langMenuBtn");
       const langMenu = document.getElementById("langMenu");
+      const mobileBtn = document.getElementById("mobileMenuBtn");
+      const mobileMenu = document.getElementById("mobileMenu");
+
+      const setLangOpen = (open: boolean) => {
+        if (!langBtn || !langMenu) return;
+        langBtn.setAttribute("aria-expanded", String(open));
+        langMenu.hidden = !open;
+      };
+
+      const setMobileOpen = (open: boolean) => {
+        if (!mobileBtn || !mobileMenu) return;
+        mobileBtn.setAttribute("aria-expanded", String(open));
+        mobileBtn.classList.toggle("is-open", open);
+        mobileMenu.hidden = !open;
+      };
+
       if (langBtn && langMenu) {
-        const setOpen = (open: boolean) => {
-          langBtn.setAttribute("aria-expanded", String(open));
-          langMenu.hidden = !open;
-        };
         langBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          setOpen(langMenu.hidden);
-        });
-        document.addEventListener("click", (e) => {
-          if (!langMenu.hidden && !langMenu.contains(e.target as Node) && e.target !== langBtn) {
-            setOpen(false);
-          }
-        });
-        document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape" && !langMenu.hidden) {
-            setOpen(false);
-            langBtn.focus();
-          }
+          const next = langMenu.hidden;
+          setMobileOpen(false);
+          setLangOpen(next);
         });
       }
+
+      if (mobileBtn && mobileMenu) {
+        mobileBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const next = mobileMenu.hidden;
+          setLangOpen(false);
+          setMobileOpen(next);
+        });
+        for (const link of mobileMenu.querySelectorAll("a")) {
+          link.addEventListener("click", () => setMobileOpen(false));
+        }
+      }
+
+      document.addEventListener("click", (e) => {
+        const target = e.target as Node;
+        if (langMenu && !langMenu.hidden && !langMenu.contains(target) && !langBtn?.contains(target)) {
+          setLangOpen(false);
+        }
+        if (mobileMenu && !mobileMenu.hidden && !mobileMenu.contains(target) && !mobileBtn?.contains(target)) {
+          setMobileOpen(false);
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (langMenu && !langMenu.hidden) {
+          setLangOpen(false);
+          langBtn?.focus();
+        }
+        if (mobileMenu && !mobileMenu.hidden) {
+          setMobileOpen(false);
+          mobileBtn?.focus();
+        }
+      });
     </script>
   </body>
 </html>

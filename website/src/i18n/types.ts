@@ -60,6 +60,7 @@ export interface SiteCopy {
     howItWorks: string;
     github: string;
     languageLabel: string;
+    menuLabel: string;
   };
   hero: {
     headlineTop: string;

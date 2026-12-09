@@ -18,6 +18,7 @@ export const en: SiteCopy = {
     howItWorks: "How it works",
     github: "GitHub",
     languageLabel: "Change language",
+    menuLabel: "Toggle navigation menu",
   },
   hero: {
     headlineTop: "Your mic,",
@@ -42,8 +43,8 @@ export const en: SiteCopy = {
     networkItems: ["Tailscale (Tailnet)", "Local network (LAN)", "Direct & encrypted — no relay"],
     receiveTitle: "Receive",
     receiveItems: ["macOS native app", "Built-in virtual mic driver", "Works in any macOS app"],
-    screenshotAlt: "Telemic macOS menu bar receiver popover showing Receive mode, pairing QR code, and Copy Link",
-    screenshotCaption: "Telemic on macOS — scan the QR code or copy the pairing link to connect from any browser.",
+    screenshotAlt: "Telemic macOS menu bar receiver popover actively receiving audio with a live level meter",
+    screenshotCaption: "Telemic receiving live microphone audio on macOS — no BlackHole or audio routing.",
   },
   applications: {
     heading: "Where it fits",
