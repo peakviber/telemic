@@ -72,9 +72,6 @@ export function startApp(): void {
   const languageItems = Array.from(
     languageMenu.querySelectorAll<HTMLButtonElement>("[data-locale]"),
   );
-  const receiverMenuAnchor = element<HTMLElement>("receiverMenuAnchor");
-  const receiverMenuToggle = element<HTMLButtonElement>("receiverMenuToggle");
-  const receiverMenu = element<HTMLElement>("receiverMenu");
   const settingsDialog = element<HTMLDialogElement>("settingsDialog");
   const settingsToggle = element<HTMLButtonElement>("settingsToggle");
   const settingsClose = element<HTMLButtonElement>("settingsClose");
@@ -174,7 +171,9 @@ export function startApp(): void {
     }
     for (const node of document.querySelectorAll<HTMLElement>("[data-i18n-aria]")) {
       const key = node.dataset.i18nAria;
-      if (key) node.setAttribute("aria-label", translate(key));
+      if (!key) continue;
+      node.setAttribute("aria-label", translate(key));
+      if (node.dataset.i18nTitle !== undefined) node.title = translate(key);
     }
     pairLink.placeholder = translate("pairLinkPlaceholder");
     renderLanguageMenu();
@@ -315,7 +314,6 @@ export function startApp(): void {
   }
 
   async function switchReceiver(): Promise<void> {
-    closeReceiverMenu();
     if (activeSession) await activeSession.stop();
     activeSession = null;
     showPairCard = true;
@@ -326,7 +324,6 @@ export function startApp(): void {
   }
 
   async function forgetReceiver(): Promise<void> {
-    closeReceiverMenu();
     if (activeSession) await activeSession.stop();
     activeSession = null;
     target = null;
@@ -475,16 +472,6 @@ export function startApp(): void {
     }
   }
 
-  function setReceiverMenu(open: boolean, focusFirst = false): void {
-    receiverMenu.classList.toggle("hidden", !open);
-    receiverMenuToggle.setAttribute("aria-expanded", String(open));
-    if (open && focusFirst) switchReceiverButton.focus();
-  }
-
-  function closeReceiverMenu(): void {
-    setReceiverMenu(false);
-  }
-
   function focusMenuItem(
     items: HTMLButtonElement[],
     current: HTMLButtonElement,
@@ -534,40 +521,9 @@ export function startApp(): void {
     }
   });
 
-  receiverMenuToggle.addEventListener("click", () => {
-    setReceiverMenu(receiverMenu.classList.contains("hidden"), true);
-  });
-  receiverMenuToggle.addEventListener("keydown", (event: KeyboardEvent) => {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setReceiverMenu(true, true);
-    }
-  });
-  receiverMenu.addEventListener("keydown", (event: KeyboardEvent) => {
-    const items = [switchReceiverButton, forgetReceiverButton];
-    const current = (event.target as HTMLElement).closest<HTMLButtonElement>('[role="menuitem"]');
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeReceiverMenu();
-      receiverMenuToggle.focus();
-    } else if (current && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-      event.preventDefault();
-      focusMenuItem(items, current, event.key === "ArrowDown" ? 1 : -1);
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      switchReceiverButton.focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      forgetReceiverButton.focus();
-    } else if (event.key === "Tab") {
-      closeReceiverMenu();
-    }
-  });
-
   document.addEventListener("pointerdown", (event: PointerEvent) => {
     const node = event.target;
     if (node instanceof Node && !languageAnchor.contains(node)) setLanguageMenu(false);
-    if (node instanceof Node && !receiverMenuAnchor.contains(node)) closeReceiverMenu();
   });
   document.addEventListener("keydown", (event: KeyboardEvent) => {
     if (event.key === "Escape") {
@@ -575,13 +531,11 @@ export function startApp(): void {
         setLanguageMenu(false);
         languageToggle.focus();
       }
-      closeReceiverMenu();
     }
   });
 
   settingsToggle.addEventListener("click", () => {
     setLanguageMenu(false);
-    closeReceiverMenu();
     settingsDialog.showModal();
   });
   settingsClose.addEventListener("click", () => settingsDialog.close());

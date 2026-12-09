@@ -1,5 +1,5 @@
 const en = {
-  subtitle: "Remote microphone for your computer",
+  subtitle: "Your remote microphone",
   languageMenu: "Choose language",
   settings: "Settings",
   unsupportedTitle: "Browser not supported",
@@ -33,7 +33,6 @@ const en = {
   denied: "Denied",
   expired: "Expired",
   standby: "Standby",
-  receiverActions: "Receiver options",
   microphoneLevel: "Microphone level",
   switchReceiver: "Switch receiver",
   forgetReceiver: "Forget receiver",
@@ -92,7 +91,7 @@ const en = {
 export type Messages = typeof en;
 
 const zh = {
-  subtitle: "将此设备用作远程电脑的麦克风",
+  subtitle: "你的远程麦克风",
   languageMenu: "选择语言",
   settings: "设置",
   unsupportedTitle: "当前浏览器不支持",
@@ -124,7 +123,6 @@ const zh = {
   denied: "已拒绝",
   expired: "已过期",
   standby: "待机",
-  receiverActions: "接收端选项",
   microphoneLevel: "麦克风音量",
   switchReceiver: "切换接收端",
   forgetReceiver: "忘记此接收端",

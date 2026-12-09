@@ -1,5 +1,11 @@
 ---
 import { Font } from "astro:assets";
+import ArrowLeftRight from "@lucide/astro/icons/arrow-left-right";
+import Globe from "@lucide/astro/icons/globe";
+import Pencil from "@lucide/astro/icons/pencil";
+import ScanQrCode from "@lucide/astro/icons/scan-qr-code";
+import Settings from "@lucide/astro/icons/settings";
+import X from "@lucide/astro/icons/x";
 import "../styles/global.css";
 ---
 
@@ -28,7 +34,7 @@ import "../styles/global.css";
           <img class="brand-mark" src="/assets/favicon.svg" alt="" />
           <span class="brand-copy">
             <h1 class="brand-title">Telemic Send</h1>
-            <span class="brand-subtitle" data-i18n="subtitle">Remote microphone for your computer</span>
+            <span class="brand-subtitle" data-i18n="subtitle">Your remote microphone</span>
           </span>
         </a>
         <div class="header-actions">
@@ -42,10 +48,7 @@ import "../styles/global.css";
               aria-expanded="false"
               aria-controls="languageMenu"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3.5 12h17M12 3c2.2 2.4 3.3 5.4 3.3 9s-1.1 6.6-3.3 9c-2.2-2.4-3.3-5.4-3.3-9S9.8 5.4 12 3Z" />
-              </svg>
+              <Globe aria-hidden="true" />
             </button>
             <div class="popup-menu language-menu hidden" id="languageMenu" role="menu" aria-label="Choose language" data-i18n-aria="languageMenu">
               <button type="button" role="menuitemradio" aria-checked="true" data-locale="en">English</button>
@@ -59,10 +62,7 @@ import "../styles/global.css";
             aria-label="Settings"
             data-i18n-aria="settings"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" />
-              <path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" />
-            </svg>
+            <Settings aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -115,12 +115,7 @@ import "../styles/global.css";
 
           <div class="pair-qr-block">
             <button class="button button-secondary scan-button" id="scanQrBtn" type="button">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" />
-                <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h7" />
-              </svg>
+              <ScanQrCode aria-hidden="true" />
               <span data-i18n="scanQr">Scan QR code</span>
             </button>
             <div class="scanner-box hidden" id="scannerBox">
@@ -144,31 +139,13 @@ import "../styles/global.css";
             <h2 class="receiver-name" id="receiverName">Telemic Receiver</h2>
             <span class="status-pill idle" id="stateBadge">Ready</span>
           </div>
-          <div class="menu-anchor receiver-menu-anchor" id="receiverMenuAnchor">
-            <button
-              class="more-button"
-              id="receiverMenuToggle"
-              type="button"
-              aria-label="Receiver options"
-              data-i18n-aria="receiverActions"
-              aria-haspopup="menu"
-              aria-expanded="false"
-              aria-controls="receiverMenu"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="5" cy="12" r="1.1" />
-                <circle cx="12" cy="12" r="1.1" />
-                <circle cx="19" cy="12" r="1.1" />
-              </svg>
+          <div class="receiver-actions">
+            <button class="icon-button" id="switchReceiverBtn" type="button" aria-label="Switch receiver" title="Switch receiver" data-i18n-aria="switchReceiver" data-i18n-title>
+              <ArrowLeftRight aria-hidden="true" />
             </button>
-            <div class="popup-menu receiver-menu hidden" id="receiverMenu" role="menu" aria-label="Receiver options" data-i18n-aria="receiverActions">
-              <button type="button" role="menuitem" id="switchReceiverBtn" data-i18n="switchReceiver">
-                Switch receiver
-              </button>
-              <button type="button" role="menuitem" class="menu-danger" id="forgetReceiverBtn" data-i18n="forgetReceiver">
-                Forget receiver
-              </button>
-            </div>
+            <button class="icon-button icon-button-danger" id="forgetReceiverBtn" type="button" aria-label="Forget receiver" title="Forget receiver" data-i18n-aria="forgetReceiver" data-i18n-title>
+              <X aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -181,34 +158,30 @@ import "../styles/global.css";
         </div>
         <p class="status-line" id="statusLine" aria-live="polite"></p>
         <p class="status-hint hidden" id="localNetworkHint" data-i18n="localNetworkHint"></p>
+        <div class="device-row hidden" id="deviceRow" aria-label="Device name" data-i18n-aria="deviceName">
+          <span class="device-row-label" data-i18n="thisDevice">This device</span>
+          <span class="device-name-display" id="deviceNameDisplay">
+            <span id="deviceNameText"></span>
+            <button class="edit-button" id="editDeviceNameBtn" type="button" aria-label="Edit device name" data-i18n-aria="editDeviceName">
+              <Pencil aria-hidden="true" />
+            </button>
+          </span>
+          <form class="device-name-form hidden" id="deviceNameForm">
+            <label class="visually-hidden" for="deviceNameInput" data-i18n="deviceName">Device name</label>
+            <input id="deviceNameInput" type="text" maxlength="64" autocomplete="off" />
+          </form>
+          <span class="device-applies-note hidden" id="deviceAppliesNote" data-i18n="appliesNextConnection">
+            Applies on next connection
+          </span>
+        </div>
       </section>
 
-      <section class="device-row hidden" id="deviceRow" aria-label="Device name" data-i18n-aria="deviceName">
-        <span class="device-row-label" data-i18n="thisDevice">This device</span>
-        <span class="device-name-display" id="deviceNameDisplay">
-          <span id="deviceNameText"></span>
-          <button class="edit-button" id="editDeviceNameBtn" type="button" aria-label="Edit device name" data-i18n-aria="editDeviceName">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m14 5 5 5M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2 4 20Z" />
-            </svg>
-          </button>
-        </span>
-        <form class="device-name-form hidden" id="deviceNameForm">
-          <label class="visually-hidden" for="deviceNameInput" data-i18n="deviceName">Device name</label>
-          <input id="deviceNameInput" type="text" maxlength="64" autocomplete="off" />
-        </form>
-        <span class="device-applies-note hidden" id="deviceAppliesNote" data-i18n="appliesNextConnection">
-          Applies on next connection
-        </span>
-      </section>
 
       <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
         <div class="dialog-header">
           <h2 id="settingsTitle" data-i18n="settings">Settings</h2>
           <button class="icon-button dialog-close" id="settingsClose" type="button" aria-label="Close" data-i18n-aria="close">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            <X aria-hidden="true" />
           </button>
         </div>
         <div class="dialog-content">
