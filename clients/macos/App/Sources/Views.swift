@@ -27,21 +27,20 @@ struct MenuView: View {
             if let err = model.loginError { Text(err).font(.caption).foregroundStyle(.red) }
             Footer()
         }
-        // Any change in what the panel shows animates; NSPopover resizes automatically via
-        // NSHostingController.sizingOptions = .preferredContentSize.
-        .animation(PanelAnimation.curve, value: model.layoutKey)
+        // NSPopover resizes automatically via NSHostingController.sizingOptions = .preferredContentSize
+        // without animating its frame, so avoid animating layout changes inside the panel.
         .padding(14)
         .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// One timing for every panel transition.
+/// Shared timing for in-place control and SF Symbol micro-animations (never layout changes,
+/// since NSPopover resizes its frame immediately when preferredContentSize changes).
 enum PanelAnimation {
     static let duration = 0.22
     static let curve = Animation.easeInOut(duration: duration)
-    /// SF Symbol swaps at twice the system's speed (about 0.25 s instead of 0.5), in step
-    /// with the rest of the panel.
+    /// SF Symbol swaps at twice the system's speed (about 0.25 s instead of 0.5).
     static var symbolSwap: ContentTransition { .symbolEffect(.replace, options: .speed(2)) }
 }
 
@@ -57,21 +56,10 @@ struct HeaderBar: View {
                 .font(.system(size: 15))
                 .contentTransition(PanelAnimation.symbolSwap)
                 .frame(width: 18, height: 18)
-            // Text swaps blur out and in (the system's blurReplace). Old and new overlap in a
-            // ZStack, so the header keeps its height while they cross.
             VStack(alignment: .leading, spacing: 1) {
-                ZStack(alignment: .leading) {
-                    titleLine
-                        .id(model.statusTitle + (model.senderConnected ? "|" + model.targetName : ""))
-                        .transition(.blurReplace)
-                }
+                titleLine
                 if let sub = model.statusSubtitle {
-                    ZStack(alignment: .leading) {
-                        Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            .id(sub)
-                            .transition(.blurReplace)
-                    }
-                    .transition(.blurReplace)
+                    Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
             Spacer(minLength: 4)
@@ -327,7 +315,7 @@ struct PairingSection: View {
                     .controlSize(.small)
                     if !alwaysShowQR {
                         Button {
-                            withAnimation(PanelAnimation.curve) { model.showQR.toggle() }
+                            model.showQR.toggle()
                         } label: {
                             Image(systemName: "qrcode")
                         }
@@ -506,10 +494,8 @@ struct PeerRow: View {
             .frame(height: 18)
             if selected {
                 PeerMeter(id: peer.id, active: peer.online && !peer.muted).padding(.leading, 20)
-                    .transition(.opacity)
                 if let note = peer.version.note(ours: AppModel.version) {
                     VersionBadge(note: note).padding(.leading, 20)
-                        .transition(.opacity)
                 }
             }
         }
@@ -517,8 +503,6 @@ struct PeerRow: View {
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(rowFill)))
-        // The row grows and shrinks as one piece, its contents moving with it.
-        .geometryGroup()
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { if peer.online, !selected { model.select(peer.id) } }
