@@ -1,25 +1,125 @@
+import AppKit
+import Observation
 import SwiftUI
 
 @main
-struct TelemicApp: App {
-    @State private var model: AppModel
-
-    init() {
+enum TelemicApp {
+    @MainActor
+    static func main() {
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run()) }
         if SingleInstance.handOffToRunningCopy() { exit(0) }
         LegacyMigration.run()
         ProtocolV2Migration.run()
-        _model = State(initialValue: AppModel())
+
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}
+
+/// Owns the menu bar item and its NSPopover. Sizing is delegated entirely to AppKit and
+/// NSHostingController (.preferredContentSize), so the popover grows and shrinks automatically
+/// with its SwiftUI content without manual window-frame math.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    private var model: AppModel!
+    private var statusItem: NSStatusItem!
+    private var popover: NSPopover!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installMainMenu()
+        model = AppModel()
+
+        let hosting = NSHostingController(rootView: MenuView().environment(model))
+        hosting.sizingOptions = .preferredContentSize
+
+        let pop = NSPopover()
+        pop.behavior = .transient
+        pop.animates = true
+        pop.contentViewController = hosting
+        pop.delegate = self
+        popover = pop
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = item.button {
+            button.image = MenuBarIcon.image(model.menuIcon)
+            button.action = #selector(togglePopover(_:))
+            button.target = self
+        }
+        statusItem = item
+
+        model.onOpenPanel = { [weak self] in self?.showPopover() }
+        observeMenuIcon()
     }
 
-    var body: some Scene {
-        MenuBarExtra {
-            MenuView()
-                .environment(model)
-        } label: {
-            MenuBarLabel(model: model)
+    func applicationWillTerminate(_ notification: Notification) {
+        model?.stopAll()
+    }
+
+    @objc private func togglePopover(_ sender: Any?) {
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            showPopover()
         }
-        .menuBarExtraStyle(.window)
+    }
+
+    private func showPopover() {
+        guard let button = statusItem.button else { return }
+        if !popover.isShown {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+        NSApp.activate()
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    @objc private func quitApp(_ sender: Any?) {
+        model.quit()
+    }
+
+    func popoverWillShow(_ notification: Notification) {
+        model.setPanelVisible(true)
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        model.setPanelVisible(false)
+    }
+
+    private func observeMenuIcon() {
+        let icon = withObservationTracking {
+            model.menuIcon
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeMenuIcon() }
+        }
+        statusItem.button?.image = MenuBarIcon.image(icon)
+    }
+
+    /// Standard Edit shortcuts (Cmd+C/V/X/A/Z) for TextFields inside the popover, plus Cmd+Q.
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        let quitItem = appMenu.addItem(withTitle: L("退出 Telemic", "Quit Telemic"),
+                                       action: #selector(quitApp(_:)), keyEquivalent: "q")
+        quitItem.target = self
+        appItem.submenu = appMenu
+        mainMenu.addItem(appItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+
+        NSApp.mainMenu = mainMenu
     }
 }
 

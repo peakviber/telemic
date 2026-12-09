@@ -1,7 +1,6 @@
 import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
-import QuartzCore
 import SwiftUI
 
 // Layout: a title that says what's going on (with its one action on the right), the
@@ -28,161 +27,22 @@ struct MenuView: View {
             if let err = model.loginError { Text(err).font(.caption).foregroundStyle(.red) }
             Footer()
         }
-        // Any change in what the panel shows animates (the window follows in FitWindowToContent).
+        // Any change in what the panel shows animates; NSPopover resizes automatically via
+        // NSHostingController.sizingOptions = .preferredContentSize.
         .animation(PanelAnimation.curve, value: model.layoutKey)
         .padding(14)
         .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { FitWindowToContent(height: $0.size.height) })
-        .background(OnScreenReader { model.setPanelVisible($0) })
-        // Pinned to the top: while the window animates to a new height, the content stays put
-        // and only the bottom edge moves. minHeight 0 stops AppKit from snapping the window
-        // taller on its own before FitWindowToContent can animate it.
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 }
 
-/// The menu bar panel's window, once it has been shown (found by FitWindowToContent).
-enum PanelWindow {
-    static weak var current: NSWindow?
-}
-
-/// One timing for every panel transition, so SwiftUI's content and the window's frame
-/// (animated by AppKit) move together.
+/// One timing for every panel transition.
 enum PanelAnimation {
     static let duration = 0.22
     static let curve = Animation.easeInOut(duration: duration)
     /// SF Symbol swaps at twice the system's speed (about 0.25 s instead of 0.5), in step
     /// with the rest of the panel.
     static var symbolSwap: ContentTransition { .symbolEffect(.replace, options: .speed(2)) }
-}
-
-/// Tells whether the window holding this view is on screen, from AppKit's occlusion state:
-/// false when the panel closes (MenuBarExtra only orders it out, keeping its views alive),
-/// when it's covered, or when the display sleeps.
-private struct OnScreenReader: NSViewRepresentable {
-    let onChange: @MainActor (Bool) -> Void
-
-    func makeNSView(context: Context) -> OnScreenView {
-        let view = OnScreenView()
-        view.onChange = onChange
-        return view
-    }
-
-    func updateNSView(_ view: OnScreenView, context: Context) { view.onChange = onChange }
-}
-
-private final class OnScreenView: NSView {
-    var onChange: (@MainActor (Bool) -> Void)?
-    private var observer: NSObjectProtocol?
-    private var reported: Bool?
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-        if let w = window {
-            observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                                                              object: w, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.report() }
-            }
-        }
-        report()
-    }
-
-    private func report() {
-        let visible = window?.occlusionState.contains(.visible) ?? false
-        guard visible != reported else { return }
-        reported = visible
-        onChange?(visible)
-    }
-}
-
-/// Keeps the menu bar window exactly as tall as its content, top edge in place. MenuBarExtra
-/// sizes its window when it first shows it and afterwards only ever grows it (with
-/// `minHeight: 0` on MenuView, not even that), so all fitting happens here:
-/// - every new content height from SwiftUI: while the panel is open, the window animates to it
-///   on the panel's curve;
-/// - the window attached, shown again, or resized by anyone else: fitted at once to the last
-///   content height, so it can never keep a stale size.
-private struct FitWindowToContent: NSViewRepresentable {
-    let height: CGFloat
-
-    func makeNSView(context: Context) -> WindowFitter { WindowFitter() }
-
-    func updateNSView(_ view: WindowFitter, context: Context) {
-        let height = height
-        // Outside SwiftUI's update: resizing the window lays the content out again.
-        DispatchQueue.main.async { view.fit(height) }
-    }
-}
-
-private final class WindowFitter: NSView {
-    private var target: CGFloat = 0
-    private var shownAt = Date.distantPast
-    private var generation = 0         // bumps on every fit, so a finished animation knows it's stale
-    private var animating = false
-    private var resizing = false       // our own setFrame, as opposed to someone else's resize
-    private var observers: [NSObjectProtocol] = []
-
-    func fit(_ height: CGFloat) {
-        guard height > 0, height != target else { return }
-        target = height
-        apply(animated: true)
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        observers.forEach { NotificationCenter.default.removeObserver($0) }
-        observers = []
-        guard let w = window else { return }
-        PanelWindow.current = w
-        shownAt = Date()
-        let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: w, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.shownAt = Date()
-                self?.apply(animated: false)
-            }
-        })
-        observers.append(center.addObserver(forName: NSWindow.didResizeNotification, object: w, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                if let self, !self.resizing, !self.animating { self.apply(animated: false) }
-            }
-        })
-        apply(animated: false)
-    }
-
-    private func apply(animated: Bool) {
-        guard target > 0, let w = window else { return }
-        let content = w.contentRect(forFrameRect: w.frame)
-        guard abs(content.height - target) > 0.5 else { return }
-        let fitted = w.frameRect(forContentRect: NSRect(x: content.minX, y: content.maxY - target,
-                                                        width: content.width, height: target))
-        generation += 1
-        // Hidden, just opened, or correcting someone else's resize: at once.
-        guard animated, w.isVisible, Date().timeIntervalSince(shownAt) > 0.3 else {
-            animating = false
-            resizing = true
-            w.setFrame(fitted, display: true)
-            resizing = false
-            return
-        }
-        // Open: the window follows the content on the same curve.
-        let current = generation
-        animating = true
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = PanelAnimation.duration
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            w.animator().setFrame(fitted, display: true)
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.generation == current else { return }
-                self.animating = false
-                self.apply(animated: false)   // whatever happened meanwhile, end exactly fitted
-            }
-        }
-    }
 }
 
 // MARK: - Header
@@ -947,14 +807,6 @@ struct SenderMeter: View {
 
     var body: some View {
         LevelBar(level: on ? model.live.sender.level : 0, active: active)
-    }
-}
-
-struct MenuBarLabel: View {
-    let model: AppModel
-
-    var body: some View {
-        Image(nsImage: MenuBarIcon.image(model.menuIcon))
     }
 }
 

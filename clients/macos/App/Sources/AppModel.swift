@@ -37,6 +37,7 @@ final class AppModel {
     private(set) var hearingAudio = false
 
     let live = LiveStore()
+    @ObservationIgnored var onOpenPanel: (() -> Void)?
     @ObservationIgnored private var panelVisible = false
     @ObservationIgnored private var receiverEngine: ReceiverEngine?
     @ObservationIgnored private var senderEngine: SenderEngine?
@@ -492,21 +493,7 @@ final class AppModel {
     }
 
     func openPanel() {
-        if PanelWindow.current?.isVisible == true { return }
-        NSApp.activate()
-        for w in NSApp.windows where w.className.contains("NSStatusBarWindow") {
-            if w.isVisible, let button = findStatusButton(in: w.contentView) {
-                button.performClick(nil)
-                return
-            }
-        }
-    }
-
-    private func findStatusButton(in view: NSView?) -> NSStatusBarButton? {
-        guard let view else { return nil }
-        if let b = view as? NSStatusBarButton { return b }
-        for v in view.subviews { if let b = findStatusButton(in: v) { return b } }
-        return nil
+        onOpenPanel?()
     }
 
     func openMicrophoneSettings() {
@@ -535,9 +522,13 @@ final class AppModel {
         }
     }
 
-    func quit() {
+    func stopAll() {
         receiverEngine?.stop()
         senderEngine?.stop()
+    }
+
+    func quit() {
+        stopAll()
         NSApp.terminate(nil)
     }
 
