@@ -75,23 +75,34 @@ function initMobileDrawer(): void {
   });
 }
 
+async function copyToClipboard(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = value;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
 function initCopyButtons(): void {
   document.querySelectorAll<HTMLButtonElement>(".copy-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const value = btn.dataset.copy ?? "";
       if (!value) return;
-      try {
-        await navigator.clipboard.writeText(value);
-      } catch {
-        const ta = document.createElement("textarea");
-        ta.value = value;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
+      const ok = await copyToClipboard(value);
+      if (!ok) return;
       const labelEl = btn.querySelector("span");
       const copied = btn.dataset.copiedLabel ?? "Copied";
       const copy = btn.dataset.copyLabel ?? "Copy";
@@ -255,6 +266,10 @@ function initPopover(): void {
     toggleBtn.classList.toggle("is-active", open);
     if (!open) {
       stopMic();
+      if (selectedPeer === "browser") {
+        selectedPeer = "iphone";
+        syncPeersUI();
+      }
       moreMenu?.classList.add("hidden");
       moreBtn?.setAttribute("aria-expanded", "false");
     } else if (fromUserClick && window.innerWidth < 960) {
@@ -273,7 +288,10 @@ function initPopover(): void {
 
   receiveToggleBtn?.addEventListener("click", () => {
     receiving = !receiving;
-    if (!receiving) stopMic();
+    if (!receiving) {
+      stopMic();
+      if (selectedPeer === "browser") selectedPeer = "iphone";
+    }
     syncHeader();
     syncPeersUI();
   });
@@ -283,7 +301,10 @@ function initPopover(): void {
       const next = btn.dataset.ppMode === "send" ? "send" : "receive";
       if (next === mode) return;
       mode = next;
-      if (mode === "send") stopMic();
+      if (mode === "send") {
+        stopMic();
+        if (selectedPeer === "browser") selectedPeer = "iphone";
+      }
       modeButtons.forEach((b) => {
         const active = b.dataset.ppMode === mode;
         b.classList.toggle("is-active", active);
@@ -304,6 +325,7 @@ function initPopover(): void {
       void selectPeer(peer);
     });
     row.addEventListener("keydown", (e) => {
+      if ((e.target as HTMLElement).closest(".pp-mute-btn")) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         void selectPeer(peer);
@@ -341,11 +363,8 @@ function initPopover(): void {
 
   copyLinkBtn?.addEventListener("click", async () => {
     const link = ds.sendUrl ?? "https://send.telemic.app";
-    try {
-      await navigator.clipboard.writeText(link);
-    } catch {
-      // Fallback ignored in restricted contexts
-    }
+    const ok = await copyToClipboard(link);
+    if (!ok) return;
     if (copyLinkText) {
       copyLinkText.textContent = ds.linkCopied ?? "Link copied";
       window.setTimeout(() => {
