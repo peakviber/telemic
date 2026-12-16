@@ -3,16 +3,28 @@
   <channel>
     <title>Telemic</title>
     <item>
-      <title>Telemic 1.0.0-alpha.5</title>
-      <pubDate>Wed, 16 Dec 2026 04:52:18 +0000</pubDate>
-      <sparkle:version>1000000000005</sparkle:version>
-      <sparkle:shortVersionString>1.0.0-alpha.5</sparkle:shortVersionString>
+      <title>Telemic 1.0.0</title>
+      <pubDate>Wed, 16 Dec 2026 05:05:34 +0000</pubDate>
+      <sparkle:version>1000000999999</sparkle:version>
+      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <link>https://github.com/peakviber/telemic/commit/7fb475850537a89e8761bca5508400e490fcce06</link>
-      <description><![CDATA[<p dir="auto">Merge pull request <a class="issue-link js-issue-link" data-error-text="Failed to load title" data-id="7032684588" data-permission-text="Title is private" data-url="https://github.com/peakviber/telemic/issues/50" data-hovercard-type="pull_request" data-hovercard-url="/peakviber/telemic/pull/50/hovercard" href="https://github.com/peakviber/telemic/pull/50">#50</a> from peakviber/claude/project-thread-q65sva</p>
-<p dir="auto"><a href="https://github.com/peakviber/telemic/commit/7fb475850537a89e8761bca5508400e490fcce06">View commit</a></p>]]></description>
-      <sparkle:channel>alpha</sparkle:channel>
-      <enclosure url="https://github.com/peakviber/telemic/releases/download/alpha/Telemic-1.0.0-alpha.5.dmg" type="application/octet-stream" sparkle:edSignature="GmAk0BDLBr1zPzv796kNxslWkYTo6zyPNLLzw00mGE6r2A1Ip7BLircIZRe34tS+flBAJmuBkEgOE/UjQLwoAg==" length="13283678"/>
+      <link>https://github.com/peakviber/telemic/releases/tag/v1.0.0</link>
+      <description><![CDATA[<blockquote>
+<p dir="auto"><strong>Update every Mac that runs Telemic.</strong> 1.0 uses a new protocol, so 1.0 and 0.x can't hear each other. After updating:</p>
+<ol dir="auto">
+<li><strong>On the receiving Mac</strong>, click <strong>Install driver</strong> when Telemic asks (one administrator password).</li>
+<li><strong>Pair again</strong>: on the receiver click <strong>Copy Link</strong>, then paste it under <strong>Send</strong> on the other Mac. Old pairings don't carry over.</li>
+</ol>
+</blockquote>
+<ul dir="auto">
+<li><strong>Any browser is now a microphone.</strong> Scan the receiver's QR code with a phone, or open its pairing link on a Windows or Linux computer, and send from <a href="https://send.telemic.app" rel="nofollow">send.telemic.app</a> with nothing to install. Works in Chrome, Edge, Firefox and Safari 26.4 or later. An iPhone has to stay unlocked with the browser open while you speak.</li>
+<li><strong>Pair with a QR code or a link.</strong> The receiver shows both. A paired device connects right away and reconnects by itself, over Tailscale, your local network or any address it can reach.</li>
+<li><strong>Lower latency.</strong> One adaptive buffer replaces the two stacked ones from 0.8, and the driver's own buffer drops from 40 ms to 10 ms.</li>
+<li><strong>A new Liquid Glass panel</strong> that grows and shrinks with its content.</li>
+<li><strong>Changed:</strong> a Mac sender no longer searches the network for receivers. It connects with the receiver's pairing link, and remembers it.</li>
+<li><strong>Update channel</strong> under ⋯: stay on Stable, or switch to Alpha for automatic builds of every change.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/peakviber/telemic/releases/download/v1.0.0/Telemic-1.0.0.dmg" type="application/octet-stream" sparkle:edSignature="ewp0QnWGtBS4b9w1QcvHSUuciMx2Ouc8pWOLN36b0xMks4W+RB5D+r2MsKpyj9LRyxPEfoz5akvLO+c6DzfiAw==" length="13282514"/>
     </item>
   </channel>
 </rss>
